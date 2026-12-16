@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inkwell</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">Fireworks Ultra-fast Buildathon</p>
+        <h1>Inkwell</h1>
+        <p class="tagline">The audit bench for scanned well-log digitization.</p>
+      </div>
+      <button id="smoke">Run synthetic scoring smoke test</button>
+    </header>
+
+    <main>
+      <section class="panel hero-grid">
+        <div>
+          <h2>Score the digitization. Show the evidence.</h2>
+          <p>
+            Inkwell compares candidate LAS curves with hidden references in engineering units,
+            then overlays failures on the original raster scan. Deterministic metrics are the
+            score; Nexus-assisted review explains what needs human attention.
+          </p>
+          <ul class="checks">
+            <li>curve fidelity, coverage, gaps, depth lag</li>
+            <li>visual scan overlays and review windows</li>
+            <li>Nexus model, token, latency, and cost receipts</li>
+          </ul>
+        </div>
+        <figure>
+          <img src="/previews/4700101200gdct.top.png" alt="WVGES scanned well-log preview" />
+          <figcaption>WVGES candidate sample 4700101200 · draft, unverified</figcaption>
+        </figure>
+      </section>
+
+      <section class="panel">
+        <h2>Benchmark tasks</h2>
+        <div id="tasks" class="cards">Loading…</div>
+      </section>
+
+      <section class="panel">
+        <h2>Smoke metrics</h2>
+        <pre id="metrics">Run the smoke test to verify deterministic scoring.</pre>
+      </section>
+
+      <section class="panel">
+        <h2>Data inventory</h2>
+        <pre id="inventory">Loading…</pre>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

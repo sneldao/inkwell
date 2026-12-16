@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "task_id": "wvges-4700100668-gr-draft",
+      "scan": "scans/4700100668dgc1.tif",
+      "reference": "reference/4700100668dlog_gdcti.las",
+      "curve": "GR",
+      "depth_start_ft": 100.0,
+      "depth_stop_ft": 600.0,
+      "split": "public",
+      "quality_slice": "clean",
+      "status": "draft",
+      "track": {
+        "x_left_px": null,
+        "x_right_px": null,
+        "scale_min": 0.0,
+        "scale_max": 250.0,
+        "scale_type": "linear"
+      },
+      "provenance": {
+        "source": "West Virginia Geological and Economic Survey",
+        "source_url": "https://downloads.wvgs.wvnet.edu/welllogs/barbour/",
+        "attribution": "West Virginia Geological and Economic Survey",
+        "license_note": "Reproduction permitted with acknowledgement to WVGES."
+      },
+      "notes": "Research overlay showed partial upper-interval alignment, but depth registration is not verified. Do not use as a scored benchmark task yet."
+    },
+    {
+      "task_id": "wvges-4700101200-gr-draft",
+      "scan": "scans/4700101200gdct.tif",
+      "reference": "reference/4700101200dlog_gdc.las",
+      "curve": "GR",
+      "depth_start_ft": 1400.0,
+      "depth_stop_ft": 1900.0,
+      "split": "public",
+      "quality_slice": "clean",
+      "status": "draft",
+      "track": {
+        "x_left_px": null,
+        "x_right_px": null,
+        "scale_min": 0.0,
+        "scale_max": 250.0,
+        "scale_type": "linear"
+      },
+      "provenance": {
+        "source": "West Virginia Geological and Economic Survey",
+        "source_url": "https://downloads.wvgs.wvnet.edu/welllogs/barbour/",
+        "attribution": "West Virginia Geological and Economic Survey",
+        "license_note": "Reproduction permitted with acknowledgement to WVGES."
+      },
+      "notes": "Readable scan and paired LAS, but scan-to-depth registration is not verified. Do not use as a scored benchmark task yet."
+    }
+  ]
+}
