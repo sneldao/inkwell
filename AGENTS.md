@@ -22,7 +22,7 @@ Do not turn the project into a full automatic tracer as the main promise. A smal
 ```bash
 uv sync --extra dev
 uv run pytest
-uv run ruff check src tests
+uv run ruff check src tests scripts
 uv run uvicorn inkwell.app:app --reload --port 8000
 ```
 
@@ -30,11 +30,31 @@ uv run uvicorn inkwell.app:app --reload --port 8000
 
 This Mac is disk constrained. Keep sample data targeted. Do not download bulk WVGES/KGS/RRC/USGS archives without explicit user approval. The initial WVGES sample set is about 8.6MB.
 
-## Near-term critical spikes
+## Current verified state
 
-1. Verify one scan/LAS overlay window manually and promote a task from `draft` to `verified`.
-2. Verify that Nexus `model="auto"` accepts image inputs and returns a vision-capable `response.model` on the user's account.
+As of the initial scaffold commit:
+
+- `uv run pytest -q`: 6 passed
+- `uv run ruff check src tests scripts`: passed
+- FastAPI test-client smoke checks passed for `/`, `/api/health`, `/api/tasks`, `/api/inventory`, and `/api/score/smoke`
+- real WVGES LAS loading passed for both initial GR curves
+- synthetic scoring detects the controlled 5 ft depth shift correctly
+- the temporary local uvicorn server was stopped after verification
+
+## Fireworks Nexus harness handoff
+
+The user prefers that most subsequent development happen in a Fireworks Nexus-connected coding harness. Preserve this boundary: Inkwell is an audit/benchmark harness, not a full automatic tracer.
+
+Work in this order:
+
+1. Run the tests before changing anything.
+2. Verify that Nexus `model="auto"` accepts image inputs and returns a vision-capable `response.model` on the user's account. Record the exact model and error/output in the repo or session notes.
 3. Generate controlled bad candidate LAS curves and prove metrics move in the expected direction.
+4. Build the smallest overlay/calibration workflow needed to verify one scan/LAS window visually and promote one task from `draft` to `verified`.
+5. Add audit-report export with deterministic evidence plus Nexus receipts.
+6. Only then implement the deterministic tracer baseline as a demo subject.
+
+Use `nexus auto --providers fireworks` for open-weight-only posture. If a runtime response reports a closed served model despite that setting, stop and surface the discrepancy rather than silently continuing.
 
 ## Dependency hygiene
 

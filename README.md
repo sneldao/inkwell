@@ -40,12 +40,23 @@ Not implemented yet:
 
 Draft task manifests are intentionally marked `draft`; do not treat them as verified benchmark tasks yet.
 
+Scaffold verification completed on 2026-12-16:
+
+- `uv run pytest -q`: 6 passed
+- `uv run ruff check src tests scripts`: passed
+- FastAPI test-client smoke checks passed for `/`, `/api/health`, `/api/tasks`, `/api/inventory`, and `/api/score/smoke`
+- real WVGES LAS loading passed for both initial GR curves
+- synthetic scoring detects the controlled 5 ft depth shift correctly
+
+The local server used for the initial scaffold check was stopped afterward; start it only when needed.
+
 ## Quickstart
 
 ```bash
 cd inkwell
 uv sync --extra dev
 uv run pytest
+uv run ruff check src tests scripts
 uv run uvicorn inkwell.app:app --reload --port 8000
 ```
 
@@ -90,3 +101,24 @@ Inkwell is designed as evaluation/audit infrastructure, not as a claim that semi
 ## Hackathon posture
 
 Target: Fireworks Ultra-fast Buildathon, Indie track, open-weight-only model category.
+
+
+## Fireworks Nexus harness handoff
+
+The preferred next development environment is a Nexus-connected coding harness. The repository is intentionally small and dependency-light so the harness can start quickly.
+
+Recommended order of work:
+
+1. **Verify Nexus vision routing.** Run `scripts/nexus_vision_spike.py` with `FIREWORKS_API_KEY` available. Record the actual `response.model`; do not assume `auto` selected a vision-capable model.
+2. **Prove the deterministic benchmark before adding ML.** Wire controlled bad candidates — depth shift, inverted scale, noise, missing segments, hallucinated off-scale values — into the UI and show the metrics moving as expected.
+3. **Verify one scan/LAS window visually.** Build the smallest overlay/calibration tool needed to promote one WVGES task from `draft` to `verified`.
+4. **Export an audit report.** Include scan/window evidence, metrics, provenance, and Nexus receipts.
+5. **Only then implement the deterministic tracer baseline.** It is a demo subject for Inkwell, not the product itself.
+
+Useful first harness prompt:
+
+```text
+Read AGENTS.md and README.md first. Run the existing tests. Then verify the Nexus vision spike and report the exact served model before changing architecture. Preserve the project boundary: Inkwell is an audit/benchmark harness, not a full automatic tracer.
+```
+
+For open-weight-only submission posture, run `nexus auto --providers fireworks` before development and runtime testing. If Nexus serves a closed model despite that setting, stop and surface the discrepancy rather than silently continuing.
