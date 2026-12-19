@@ -150,7 +150,7 @@ counts, candidate digest, and all exported candidate readings matching the LAS.
 Then show tampering fails:
 
 ```bash
-python3 -c "import json; d=json.load(open('REPORT.json')); d['response']['samples'][100][0] += 0.1; json.dump(d, open('REPORT-tampered.json','w'))"
+python3 -c "import json; d=json.load(open('REPORT.json')); row=next(r for r in d['response']['samples'] if r[2] is not None); row[2] += 0.5; json.dump(d, open('REPORT-tampered.json','w'))"
 uv run --frozen python scripts/verify_export.py REPORT-tampered.json \
   --las web/static/grid-filtered.las --verify-las
 ```
