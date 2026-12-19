@@ -1,4 +1,4 @@
-"""Tests for the static hosted demonstration and reviewer-pilot build."""
+"""Tests for the static hosted experience build (challenge, audit lab, review)."""
 
 from __future__ import annotations
 
@@ -17,15 +17,31 @@ SPEC.loader.exec_module(build_static)
 WEB = ROOT / "web" / "static"
 
 
-def test_build_writes_static_demo_and_review(tmp_path: Path) -> None:
+def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     out = tmp_path / "dist"
     summary = build_static.build(out)
-    assert summary == {"tasks": 3, "audit_reports": 24, "review_wells": 2}
+    assert summary == {
+        "tasks": 3,
+        "audit_reports": 24,
+        "review_wells": 2,
+        "challenges": 3,
+    }
 
-    index = (out / "index.html").read_text(encoding="utf-8")
-    assert "static-demo.js" in index
-    assert "demo-banner" in index
-    assert "Hosted demonstration" in index
+    root = (out / "index.html").read_text(encoding="utf-8")
+    assert 'data-challenge="trace"' in root
+    assert "Can you spot the wrong trace?" in root
+    for mode in ("trace", "coverage", "gap"):
+        page = (out / "challenge" / mode / "index.html").read_text(encoding="utf-8")
+        assert f'data-challenge="{mode}"' in page
+    for name in ("challenge.css", "challenge.js", "cards.js"):
+        assert (out / "challenge" / name).is_file()
+    assert (out / "challenge" / "img" / "grid-filtered-review.png").is_file()
+    assert (out / "challenge" / "img" / "grid-filtered-mirror.png").is_file()
+
+    audit = (out / "audit" / "index.html").read_text(encoding="utf-8")
+    assert "static-demo.js" in audit
+    assert "demo-banner" in audit
+    assert "Hosted Audit Lab" in audit
 
     for task_id in (
         "wvges-4700101200-gr",
@@ -51,6 +67,47 @@ def test_build_writes_static_demo_and_review(tmp_path: Path) -> None:
     assert (out / "static" / "synthetic" / "gap-668.las").is_file()
     assert (out / "static" / "synthetic" / "control-deep.las").is_file()
     assert (out / "previews" / "4700101200gdct.top.png").is_file()
+
+
+def test_challenge_data_matches_public_evidence(tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    build_static.build(out)
+    data = json.loads((out / "data" / "challenge.json").read_text())
+    trace = data["trace"]
+    assert trace["depth_ft"] == 1884.5
+    assert round(trace["reference_gapi"], 2) == 252.8
+    assert round(trace["candidate_gapi"], 2) == 72.85
+    assert trace["original"]["selection"] == "A"
+    assert trace["original"]["reference_marker"] == "B"
+    assert trace["mirror"]["selection"] == "B"
+    assert trace["mirror"]["reference_marker"] == "A"
+    assert trace["original"]["receipt"]["served_model"]
+
+    coverage = data["coverage"]
+    assert coverage["requested"] == 2001
+    a, b = coverage["candidates"]["A"], coverage["candidates"]["B"]
+    assert (a["returned"], a["coverage_pct"], a["delivered"], a["missing"]) == (
+        1969,
+        98.4,
+        14,
+        32,
+    )
+    assert (b["returned"], b["coverage_pct"], b["delivered"], b["missing"]) == (
+        1813,
+        90.6,
+        1767,
+        188,
+    )
+    assert len(coverage["samples"]["depths"]) == 2001
+
+    gap = data["gap"]
+    assert gap["synthetic"] is True
+    assert gap["mae"] == 0
+    assert gap["pearson_r"] == 1
+    assert gap["missing_positions"] == 100
+    assert gap["missing_feet"] == 25
+    assert (gap["gap_start_ft"], gap["gap_stop_ft"]) == (1575, 1600)
+    assert len(gap["samples"]["depths"]) == 2001
 
 
 def test_review_data_hides_answers_and_neutralizes_candidates(tmp_path: Path) -> None:

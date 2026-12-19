@@ -8,8 +8,10 @@ what evidence would you send?
 ## Reproduce the evidence
 
 A hosted static replay of the same precomputed public examples is at
-<https://inkwell.persidian.com/> (public demonstration) and
-<https://inkwell.persidian.com/review/> (independent reviewer pilot). The steps
+<https://inkwell.persidian.com/> (The Challenge),
+<https://inkwell.persidian.com/audit/> (Audit Lab, with deep links such as
+`?well=668&depth=351&method=baseline`) and
+<https://inkwell.persidian.com/review/> (independent reviewer study). The steps
 below reproduce the evidence locally from the repository.
 
 From the repository root in a clean environment with Python 3.11+ and `uv`:

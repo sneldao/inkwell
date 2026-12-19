@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inkwell — Can you spot the wrong trace?</title>
+    <meta
+      name="description"
+      content="Two visible curves. One historical well log. Which one would you trust? A 30-second challenge on a real public scan."
+    />
+    <meta property="og:title" content="Can you spot the wrong trace? — Inkwell" />
+    <meta
+      property="og:description"
+      content="Two visible curves. One historical well log. Which one would you trust? Real scan · No signup · 30 seconds."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://inkwell.persidian.com/challenge/trace/" />
+    <meta property="og:image" content="https://inkwell.persidian.com/challenge/img/grid-filtered-review.png" />
+    <link rel="stylesheet" href="/challenge/challenge.css" />
+  </head>
+  <body data-challenge="trace">
+    <header class="top">
+      <a class="brand" href="/">PERSIDIAN <span>/</span> INKWELL</a>
+      <nav aria-label="Primary">
+        <a href="/" class="active">The Challenge</a>
+        <a href="/audit/">Audit Lab ↗</a>
+        <a href="/review/">Reviewer Study</a>
+      </nav>
+    </header>
+
+    <main>
+      <nav class="steps" aria-label="Challenges">
+        <a href="/challenge/trace/" data-step="trace"><b>01</b><span>Trace test</span></a>
+        <a href="/challenge/coverage/" data-step="coverage"><b>02</b><span>Completeness</span></a>
+        <a href="/challenge/gap/" data-step="gap"><b>03</b><span>Missing data</span></a>
+      </nav>
+
+      <section id="trace" class="challenge">
+        <p class="kicker">Challenge 01 · Well log QC · <span id="trace-depth">1,884.5</span> ft · GR</p>
+        <h1>Can you spot the wrong trace?</h1>
+        <p class="lede">Two visible curves. One historical well log. Which one would you trust?</p>
+        <figure class="scan-figure">
+          <img id="trace-image" alt="Annotated scan crop at 1,884.5 ft with two marked traces, A on the left and B on the right" />
+          <figcaption>Original marked crop · A is the left ring, B is the right ring · Real scan</figcaption>
+        </figure>
+        <div class="choice-row" id="trace-choices" role="group" aria-label="Choose a trace">
+          <button type="button" disabled data-choice="A">Trace A</button>
+          <button type="button" disabled data-choice="B">Trace B</button>
+          <button type="button" disabled data-choice="uncertain">Can't tell</button>
+        </div>
+        <div id="trace-reveal" class="reveal" hidden></div>
+
+        <div id="trace-mirror" class="subchallenge" hidden>
+          <h2>Now try the mirrored image</h2>
+          <p class="lede">The crop is flipped horizontally and the markers are redrawn. Same physical log, same question.</p>
+          <figure class="scan-figure">
+            <img id="mirror-image" alt="Synthetic horizontally mirrored scan crop with markers redrawn" />
+            <figcaption>Synthetic mirror control · markers redrawn</figcaption>
+          </figure>
+          <div class="choice-row" id="mirror-choices" role="group" aria-label="Choose a trace in the mirrored image">
+            <button type="button" disabled data-choice="A">Trace A</button>
+            <button type="button" disabled data-choice="B">Trace B</button>
+            <button type="button" disabled data-choice="uncertain">Can't tell</button>
+          </div>
+          <div id="mirror-reveal" class="reveal" hidden></div>
+        </div>
+
+        <details id="trace-evidence" class="evidence" hidden>
+          <summary>Inspect the evidence</summary>
+          <div id="trace-evidence-body" class="evidence-body"></div>
+        </details>
+
+        <div class="share-block" id="trace-share" hidden>
+          <h2>Share this challenge</h2>
+          <p class="note">Generates a real evidence card from this scan in your browser. No account required.</p>
+          <div class="share-controls">
+            <select id="trace-format" aria-label="Card format"></select>
+            <button type="button" class="primary" id="trace-download">Download evidence card</button>
+            <button type="button" class="secondary" id="trace-share-btn">Share result</button>
+            <button type="button" class="link-btn" id="trace-copy">Copy link</button>
+          </div>
+          <p class="share-status" id="trace-status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="coverage" class="challenge" hidden>
+        <p class="kicker">Challenge 02 · API 4700100668 · 100–600 ft</p>
+        <h1>Would you buy the more complete file?</h1>
+        <p class="lede">Two suppliers digitized the same 500 ft of public paper log. You have the coverage numbers. Is there enough evidence to accept either?</p>
+        <table class="data-table" id="coverage-initial">
+          <thead><tr><th></th><th>Candidate A</th><th>Candidate B</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="question">Which supplier's output would you investigate first?</p>
+        <div class="choice-row" id="coverage-choices" role="group" aria-label="Choose a candidate">
+          <button type="button" disabled data-choice="A">Investigate A</button>
+          <button type="button" disabled data-choice="B">Investigate B</button>
+          <button type="button" disabled data-choice="uncertain">Not enough evidence</button>
+        </div>
+        <div id="coverage-reveal" hidden>
+          <table class="data-table" id="coverage-accuracy">
+            <thead><tr><th></th><th>Candidate A</th><th>Candidate B</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="bars" id="coverage-bars"></div>
+          <p class="message" id="coverage-message"></p>
+          <div class="tolerance">
+            <label for="tolerance">Illustrative tolerance: ±<output id="tol-value">12.5</output> GAPI</label>
+            <input id="tolerance" type="range" min="5" max="50" step="0.5" value="12.5" />
+            <p class="note">Illustrative sensitivity, recomputed in your browser from the public sample rows. The official audit uses a fixed ±12.5 GAPI.</p>
+            <table class="data-table" id="tolerance-table">
+              <thead><tr><th>At this tolerance</th><th>Candidate A</th><th>Candidate B</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <details class="evidence">
+          <summary>Inspect the evidence</summary>
+          <div class="evidence-body" id="coverage-evidence"></div>
+        </details>
+        <div class="share-block" id="coverage-share" hidden>
+          <h2>Share the completeness trap</h2>
+          <p class="note">Generates an evidence card in your browser from the public example.</p>
+          <div class="share-controls">
+            <select id="coverage-format" aria-label="Card format"></select>
+            <button type="button" class="primary" id="coverage-download">Download evidence card</button>
+            <button type="button" class="secondary" id="coverage-share-btn">Share result</button>
+            <button type="button" class="link-btn" id="coverage-copy">Copy link</button>
+          </div>
+          <p class="share-status" id="coverage-status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="gap" class="challenge" hidden>
+        <p class="kicker">Challenge 03 · Synthetic control · API 4700101200</p>
+        <h1>The perfect score that isn't</h1>
+        <p class="lede">A candidate file reports zero average error and perfect correlation against the reference. Would you accept it?</p>
+        <div class="metric-cards">
+          <div><span class="big" id="gap-mae">0.00 GAPI</span><span>Mean absolute error</span></div>
+          <div><span class="big" id="gap-r">1.000</span><span>Correlation</span></div>
+        </div>
+        <div class="choice-row" id="gap-choices" role="group" aria-label="Accept or investigate">
+          <button type="button" disabled data-choice="accept">Accept</button>
+          <button type="button" disabled data-choice="investigate">Investigate</button>
+          <button type="button" disabled data-choice="reject">Reject</button>
+        </div>
+        <div id="gap-reveal" hidden>
+          <p class="message" id="gap-message"></p>
+          <p class="note">Synthetic control — clearly labeled. The candidate is the reference with one 25 ft interval removed.</p>
+          <div class="lens">
+            <label for="gap-lens">Drag the inspection window down the log to find the missing 25 feet</label>
+            <input id="gap-lens" type="range" min="1400" max="1900" step="0.25" value="1450" />
+            <p class="mono" id="gap-lens-readout"></p>
+            <div id="gap-plot" class="gap-plot" role="img" aria-label="Scan with reference and candidate curves; drag the depth slider to find where the candidate disappears"></div>
+            <p id="gap-found" class="found" hidden></p>
+          </div>
+        </div>
+        <details class="evidence">
+          <summary>Inspect the evidence</summary>
+          <div class="evidence-body" id="gap-evidence"></div>
+        </details>
+        <div class="share-block" id="gap-share" hidden>
+          <h2>Share the missing-data paradox</h2>
+          <p class="note">Generates an evidence card in your browser from the synthetic control.</p>
+          <div class="share-controls">
+            <select id="gap-format" aria-label="Card format"></select>
+            <button type="button" class="primary" id="gap-download">Download evidence card</button>
+            <button type="button" class="secondary" id="gap-share-btn">Share result</button>
+            <button type="button" class="link-btn" id="gap-copy">Copy link</button>
+          </div>
+          <p class="share-status" id="gap-status" aria-live="polite"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      Scans and reference logs courtesy of the <strong>West Virginia Geological and
+      Economic Survey</strong>, reproduced with acknowledgement. Deterministic metrics
+      are the score; advisory model output never changes it. Challenge 03 is a
+      clearly labeled synthetic control. <a href="/audit/">Open the Audit Lab</a> ·
+      <a href="/review/">Help evaluate the reviewer workflow</a>.
+    </footer>
+
+    <script src="/challenge/cards.js"></script>
+    <script src="/challenge/challenge.js"></script>
+  </body>
+</html>

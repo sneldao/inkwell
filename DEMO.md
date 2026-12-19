@@ -6,6 +6,8 @@ Inkwell helps subsurface data teams catch gaps, depth shifts and wrong readings 
 
 [Project README](README.md) · [Key-free judge replay](JUDGE.md) · [Reviewer pilot protocol](REVIEW.md)
 
+Hosted: [The Challenge](https://inkwell.persidian.com/) · [Audit Lab](https://inkwell.persidian.com/audit/) · [Reviewer Study](https://inkwell.persidian.com/review/)
+
 ## Four-minute live walkthrough
 
 Use your own voice. Start on **4700100668 → Scan baseline**, with the cursor at 351 ft. Hide terminals, private account pages and credentials. Credit the West Virginia Geological and Economic Survey for the scans and reference logs.

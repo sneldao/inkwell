@@ -57,7 +57,7 @@
               <option value="other">Other</option>
             </select>
           </label>
-          <button id="begin" class="primary" type="button">Begin review</button>
+          <button id="begin" class="primary" type="button" disabled>Begin review</button>
         </div>
         <p class="attribution">
           Scans and reference logs courtesy of the West Virginia Geological and
@@ -119,30 +119,21 @@
             </section>
 
             <form id="response-form" class="card">
-              <h2>Your response</h2>
+              <h2>Your review</h2>
               <fieldset>
                 <legend>Which file returns more readings within tolerance?</legend>
                 <label><input type="radio" name="choice" value="A" /> File A</label>
                 <label><input type="radio" name="choice" value="B" /> File B</label>
                 <label><input type="radio" name="choice" value="uncertain" /> Uncertain</label>
               </fieldset>
-              <label class="field" for="missing-count">
-                How many requested readings are missing in that file?
-                <input id="missing-count" type="number" min="0" step="1" inputmode="numeric" required />
-              </label>
-              <label class="field" for="depth-ft">
-                A depth (ft) you would send back for investigation
-                <input id="depth-ft" type="number" step="0.25" inputmode="decimal" required />
-              </label>
-              <div class="two-up">
-                <label class="field" for="ref-gapi">
-                  Reference value (GAPI)
-                  <input id="ref-gapi" type="number" step="0.01" inputmode="decimal" required />
-                </label>
-                <label class="field" for="cand-gapi">
-                  Candidate value (GAPI; leave blank if missing)
-                  <input id="cand-gapi" type="number" step="0.01" inputmode="decimal" />
-                </label>
+              <div class="flag-box">
+                <p class="muted">
+                  Move to a depth on the scan, then flag one reading you would send
+                  back for investigation. The depth and both values are captured
+                  automatically.
+                </p>
+                <button id="flag-reading" class="secondary" type="button">Flag this reading</button>
+                <p id="flag-summary" class="flag-summary mono" aria-live="polite">No reading flagged yet.</p>
               </div>
               <label class="field" for="assistance">
                 Did you need help understanding a term or control?
@@ -156,9 +147,13 @@
                 <input id="assistance-note" type="text" />
               </label>
               <label class="field" for="reason">
-                Why did you choose that file, and what would you send back?
-                <textarea id="reason" rows="3" required></textarea>
+                Why did you choose that file, and what would you send back? (optional)
+                <textarea id="reason" rows="3"></textarea>
               </label>
+              <p class="muted">
+                Nothing is uploaded unless you choose to send anonymous feedback at
+                the end. You can always download your response instead.
+              </p>
               <p id="form-error" class="error" role="alert" hidden></p>
               <button class="primary" type="submit">Finish review</button>
             </form>
@@ -170,13 +165,33 @@
         <h1>Thank you — your response is ready</h1>
         <div id="result-summary" class="card"></div>
         <div class="result-actions">
-          <button id="download-csv" class="primary" type="button">Download response CSV</button>
-          <button id="copy-csv" class="secondary" type="button">Copy CSV</button>
+          <button id="open-send" class="primary" type="button">Send anonymous feedback</button>
+          <button id="download-csv" class="secondary" type="button">Download response CSV</button>
+          <button id="copy-csv" class="link-btn" type="button">Copy CSV</button>
           <button id="restart" class="link-btn" type="button">Review another well</button>
         </div>
         <p class="muted" id="result-note"></p>
       </section>
     </main>
+
+    <dialog id="send-dialog" class="send-dialog" aria-labelledby="send-title">
+      <h2 id="send-title">Send anonymous feedback</h2>
+      <p class="muted">
+        Optional and consent-based. No name or email is collected. Responses are
+        stored in Cloudflare D1 for this research pilot. Do not include personal
+        information in your explanation.
+      </p>
+      <div id="send-preview" class="card"></div>
+      <label class="field checkbox-field">
+        <input type="checkbox" id="quote-permission" />
+        Allow quoting my anonymous feedback (optional)
+      </label>
+      <div class="result-actions">
+        <button id="confirm-send" class="primary" type="button">Confirm and send</button>
+        <button id="cancel-send" class="secondary" type="button">Cancel</button>
+      </div>
+      <p id="send-status" class="muted" aria-live="polite"></p>
+    </dialog>
 
     <footer class="colophon">
       Scans and reference data: <strong>West Virginia Geological and Economic

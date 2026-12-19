@@ -1,12 +1,21 @@
 {
   "name": "inkwell",
+  "main": "deploy/worker.js",
   "compatibility_date": "2026-12-19",
   "observability": {
     "enabled": true
   },
   "assets": {
-    "directory": "dist"
+    "directory": "./dist",
+    "binding": "ASSETS"
   },
+  "d1_databases": [
+    {
+      "binding": "FEEDBACK_DB",
+      "database_name": "inkwell-feedback",
+      "database_id": "7f04bff9-cf5b-4ba0-82df-0078f6eecdf2"
+    }
+  ],
   "routes": [
     {
       "pattern": "inkwell.persidian.com",

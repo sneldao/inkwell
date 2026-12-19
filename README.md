@@ -20,12 +20,15 @@ Inkwell helps subsurface data teams decide which digitizer to trust before order
 
 *Advisory second opinion at 1,884.5 ft: Nexus favors the candidate in both the original and synthetic-mirror crops. The model never changes the score.*
 
-## Hosted demonstration
+## Hosted experience
 
-- **Public product demonstration:** <https://inkwell.persidian.com/> — static replay of precomputed public WVGES examples. No account, install, API key or upload is required.
-- **Independent reviewer pilot:** <https://inkwell.persidian.com/review/> — the [reviewer protocol](REVIEW.md) workflow; no answer, performance headline or conclusion is shown before you begin.
+Three entry points share the same precomputed public evidence:
 
-The hosted site runs deterministic scoring during the build and serves frozen JSON; it makes no live model calls and accepts no uploads. The full FastAPI application remains in this repository for upload scoring and live runs.
+- **The Challenge:** <https://inkwell.persidian.com/> — a 15–60 second, mobile-first front door with three interactive challenges: [trace test](https://inkwell.persidian.com/challenge/trace/), [completeness trap](https://inkwell.persidian.com/challenge/coverage/) and [missing-data paradox](https://inkwell.persidian.com/challenge/gap/). Each ends with a downloadable evidence card (1200 × 630, 1080 × 1350 or 1080 × 1920) and a link into the evidence.
+- **The Audit Lab:** <https://inkwell.persidian.com/audit/> — the full audit bench as a static replay, with deep links such as `/audit/?well=668&depth=351&method=baseline` or `/audit/?well=1200&depth=1884.5&method=filtered` (use `method=filtered`).
+- **The Reviewer Study:** <https://inkwell.persidian.com/review/> — the [reviewer protocol](REVIEW.md) workflow: randomized well and A/B assignment, one-click discrepancy flagging, comparison summary, and optional anonymous feedback (no name or email; explicit quotation permission; responses stored in Cloudflare D1 only if you press send). No answer or headline is shown before you begin.
+
+The hosted site runs deterministic scoring during the build and serves frozen JSON; it makes no live model calls and accepts no uploads. The full FastAPI application remains in this repository for upload scoring and live runs. Rebuild and deploy with `uv run --frozen python scripts/build_static.py --out dist` and `wrangler deploy` (`wrangler.jsonc` binds `dist/`, `deploy/worker.js` and the D1 schema in `deploy/schema.sql`).
 
 ## Try the decision in a minute
 
@@ -89,7 +92,9 @@ LAS, scan calibration or the trustworthiness of the scoring inputs.
 | `data/wvges/` | Public WVGES scans, references, previews, frozen protocol and recorded reviews |
 | `tests/` | Pytest suite covering scoring, API, replay and the export verifier |
 | `docs/screenshots/` | Sanitized captures of the running application used in this README |
-| `web/review/` | Independent reviewer-pilot front end served at `/review/` |
+| `web/review/` | Independent reviewer-study front end served at `/review/` |
+| `web/challenge/` | Mobile-first Challenge front door, deep links and browser-native evidence cards |
+| `deploy/` | Worker feedback endpoint (`worker.js`) and D1 schema (`schema.sql`) |
 
 ## Measured evidence
 

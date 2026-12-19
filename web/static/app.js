@@ -919,6 +919,57 @@ function inspectWorst() {
   $('#plot').focus({ preventScroll: true });
 }
 
+/* ---------- deep links ---------- */
+
+const DEEP_WELLS = {
+  '668': 'wvges-4700100668-gr',
+  '4700100668': 'wvges-4700100668-gr',
+  '1200': 'wvges-4700101200-gr',
+  '4700101200': 'wvges-4700101200-gr',
+  deep: 'wvges-4700101200-gr-deep',
+  '2000': 'wvges-4700101200-gr-deep',
+};
+
+function readDeepLink() {
+  const params = new URLSearchParams(window.location.search);
+  const wellParam = params.get('well');
+  let well = DEEP_WELLS[wellParam] || null;
+  if (!well && wellParam) {
+    const option = [...document.querySelectorAll('#well option')].find(
+      item => item.value === wellParam
+    );
+    if (option) well = option.value;
+  }
+  if (well) $('#well').value = well;
+  const depth = params.has('depth') ? Number(params.get('depth')) : null;
+  return {
+    well,
+    depth: Number.isFinite(depth) ? depth : null,
+    method: params.get('method'),
+    case: params.get('case'),
+  };
+}
+
+function focusDepth(depth) {
+  if (!Number.isFinite(depth) || !state.report) return;
+  const { report } = state;
+  const z = Math.max(
+    report.task.depth_start_ft,
+    Math.min(report.task.depth_stop_ft, depth)
+  );
+  state.aligned = false;
+  state.interval = Math.max(
+    0,
+    report.windows.findLastIndex(w => w.start <= z)
+  );
+  state.cursor = null;
+  renderIntervals();
+  renderPlot();
+  renderBandDetail();
+  setCursor(nearestSample(z));
+  $('#plot').focus({ preventScroll: true });
+}
+
 /* ---------- acceptance brief ---------- */
 
 function openBrief() {
@@ -1202,7 +1253,17 @@ function boot() {
   $('#worst').addEventListener('click', inspectWorst);
   $('#well').addEventListener('change', () => runLoad(loadWell));
 
-  runLoad(loadWell);
+  const deep = readDeepLink();
+  runLoad(async () => {
+    await loadWell();
+    if (deep.method === 'filtered' && pair[1]) displayReport(pair[1]);
+    else if (deep.method === 'baseline' && pair[0]) displayReport(pair[0]);
+    if (deep.case && CASES.includes(deep.case)) {
+      const q = taskQuery(currentTaskId());
+      displayReport(await fetchReport(`/api/audit/${deep.case}` + q));
+    }
+    if (deep.depth !== null) focusDepth(deep.depth);
+  });
 }
 
 document.addEventListener('DOMContentLoaded', boot);

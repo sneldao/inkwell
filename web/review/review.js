@@ -17,28 +17,21 @@ const state = {
   startedAt: null,
   timerId: null,
   cursor: 0,
-  show: { scan: true, a: true, b: true, ref: true },
+  flag: null,
+  record: null,
   csv: '',
+  show: { scan: true, a: true, b: true, ref: true },
 };
 
 const fmt = x => (x === null || x === undefined ? '—' : Number(x).toFixed(2));
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-function sampleIndex(z) {
-  const w = state.well;
-  return clamp(
-    Math.round((z - w.depth_start_ft) / w.depth_step),
-    0,
-    w.samples.depths.length - 1
-  );
-}
-
 function nearestIndex(z) {
   const w = state.well;
-  const i = sampleIndex(z);
   const d = w.samples.depths;
-  if (i > 0 && Math.abs(d[i - 1] - z) < Math.abs(d[i] - z)) return i - 1;
-  if (i < d.length - 1 && Math.abs(d[i + 1] - z) < Math.abs(d[i] - z)) return i + 1;
+  let i = clamp(Math.round((z - w.depth_start_ft) / w.depth_step), 0, d.length - 1);
+  if (i > 0 && Math.abs(d[i - 1] - z) < Math.abs(d[i] - z)) i -= 1;
+  if (i < d.length - 1 && Math.abs(d[i + 1] - z) < Math.abs(d[i] - z)) i += 1;
   return i;
 }
 
@@ -86,16 +79,12 @@ function visibleRange() {
     )
   );
   const z = w.samples.depths[state.cursor];
-  const start = clamp(
-    z - span / 2,
-    w.depth_start_ft,
-    w.depth_stop_ft - span
-  );
+  const start = clamp(z - span / 2, w.depth_start_ft, w.depth_stop_ft - span);
   return [start, start + span];
 }
 
 function status(value, ref, tolerance) {
-  if (value === null) return { label: 'missing', within: false };
+  if (value === null) return { label: 'missing', within: false, delta: null };
   const delta = Math.abs(value - ref);
   return {
     label: delta <= tolerance ? 'within tolerance' : 'outside tolerance',
@@ -175,6 +164,15 @@ function renderPlot() {
   }
   svg.appendChild(group);
 
+  if (state.flag) {
+    const fy = depthToY(state.flag.depth_ft, track.depth_anchors) - scan.y;
+    if (fy >= yTop && fy <= yBot) {
+      svg.appendChild(svgEl('line', {
+        x1: 0, y1: fy, x2: scan.width, y2: fy,
+        stroke: '#b97f1f', 'stroke-width': 2, 'stroke-dasharray': '5 3',
+      }));
+    }
+  }
   const z = w.samples.depths[state.cursor];
   const y = depthToY(z, track.depth_anchors) - scan.y;
   svg.appendChild(svgEl('line', {
@@ -208,7 +206,7 @@ function renderReadout() {
   const sa = status(a, ref, tol);
   const sb = status(b, ref, tol);
   const part = (label, value, s) =>
-    `${label} ${fmt(value)} (${s.label}${s.delta === undefined ? '' : `, |Δ| ${s.delta.toFixed(2)}`})`;
+    `${label} ${fmt(value)} (${s.label}${s.delta === null ? '' : `, |Δ| ${s.delta.toFixed(2)}`})`;
   $('#readout').textContent =
     `${z.toFixed(2)} ft · ref ${fmt(ref)} · ${part('A', a, sa)} · ${part('B', b, sb)}`;
   $('#depth-slider').value = String(i);
@@ -253,12 +251,20 @@ function pickAssignment() {
   };
 }
 
+function resetFlag() {
+  state.flag = null;
+  const summary = $('#flag-summary');
+  summary.textContent = 'No reading flagged yet.';
+  summary.classList.remove('flagged');
+}
+
 function beginReview() {
   if (!state.data) return;
   const { well, mapping } = pickAssignment();
   state.well = well;
   state.mapping = mapping;
   state.answer = null;
+  state.record = null;
   state.csv = '';
   state.startedAt = Date.now();
   if (!state.reviewerId) {
@@ -287,6 +293,7 @@ function beginReview() {
   $('#intro').hidden = true;
   $('#result').hidden = true;
   $('#workspace').hidden = false;
+  resetFlag();
   state.cursor = Math.floor(well.samples.depths.length / 2);
   $('#depth-slider').max = String(well.samples.depths.length - 1);
   startTimer();
@@ -376,77 +383,61 @@ function buildCsv(record) {
   return lines.join('\r\n') + '\r\n';
 }
 
-function checkExample(well, key, record) {
-  const answer = state.answer.wells[well.key];
-  const tolerance = state.data.tolerance_gapi;
-  const depths = well.samples.depths;
-  const i = Math.round((record.depth_ft - well.depth_start_ft) / well.depth_step);
-  if (i < 0 || i >= depths.length || Math.abs(depths[i] - record.depth_ft) > 0.01) {
-    return { ok: false, text: 'Depth is not on the 0.25 ft sample grid.' };
+function flagReading() {
+  const errorBox = $('#form-error');
+  const choice = $('#response-form').querySelector('input[name="choice"]:checked')?.value;
+  if (!choice || choice === 'uncertain') {
+    errorBox.textContent = 'Choose File A or File B before flagging a reading.';
+    errorBox.hidden = false;
+    return;
   }
+  errorBox.hidden = true;
+  const well = state.well;
+  const key = state.mapping[choice];
+  const i = state.cursor;
+  const depth = well.samples.depths[i];
   const ref = well.samples.reference[i];
   const cand = well.samples[key][i];
-  if (Math.abs(record.reference_gapi - ref) > 0.02) {
-    return {
-      ok: false,
-      text: `Reference value does not match the sample at ${depths[i]} ft (${ref.toFixed(2)} GAPI).`,
-    };
-  }
-  if (cand === null) {
-    if (record.candidate_gapi === null) {
-      return { ok: true, text: `${depths[i]} ft is a missing reading in this file.` };
-    }
-    return { ok: false, text: `${depths[i]} ft is a missing reading; no candidate value exists there.` };
-  }
-  if (record.candidate_gapi === null) {
-    return { ok: false, text: `${depths[i]} ft has a candidate value (${cand.toFixed(2)} GAPI); it is not missing.` };
-  }
-  if (Math.abs(record.candidate_gapi - cand) > 0.02) {
-    return {
-      ok: false,
-      text: `Candidate value does not match the sample at ${depths[i]} ft (${cand.toFixed(2)} GAPI).`,
-    };
-  }
-  if (Math.abs(cand - ref) <= tolerance) {
-    return {
-      ok: false,
-      text: `${depths[i]} ft is within tolerance (|Δ| ${Math.abs(cand - ref).toFixed(2)} GAPI), so it does not need investigation.`,
-    };
-  }
-  return {
-    ok: true,
-    text: `${depths[i]} ft is outside tolerance (|Δ| ${Math.abs(cand - ref).toFixed(2)} GAPI).`,
+  const s = status(cand, ref, state.data.tolerance_gapi);
+  state.flag = {
+    key,
+    depth_ft: depth,
+    reference_gapi: ref,
+    candidate_gapi: cand,
+    status: s.label,
   };
+  const summary = $('#flag-summary');
+  summary.textContent =
+    `Flagged: ${depth.toFixed(2)} ft · reference ${fmt(ref)} GAPI · ` +
+    `candidate ${fmt(cand)} GAPI · ${s.label}`;
+  summary.classList.add('flagged');
+  renderPlot();
 }
 
 async function submitReview(ev) {
   ev.preventDefault();
-  const form = $('#response-form');
   const errorBox = $('#form-error');
+  const form = $('#response-form');
   const choice = form.querySelector('input[name="choice"]:checked')?.value;
-  const missingText = $('#missing-count').value.trim();
-  const depthText = $('#depth-ft').value.trim();
-  const refText = $('#ref-gapi').value.trim();
-  const candText = $('#cand-gapi').value.trim();
-  const reason = $('#reason').value.trim();
   const fail = message => {
     errorBox.textContent = message;
     errorBox.hidden = false;
   };
   if (!choice) return fail('Choose File A, File B or uncertain.');
-  if (!/^\d+$/.test(missingText)) return fail('Enter a whole number for missing readings.');
-  if (!depthText || !refText) return fail('Enter a depth and its reference value.');
-  if (!reason) return fail('Add a short reason for your choice.');
-  const depth = Number(depthText);
-  const refValue = Number(refText);
-  const candValue = candText === '' ? null : Number(candText);
-  if (!Number.isFinite(depth) || !Number.isFinite(refValue)) return fail('Enter numeric depth and reference values.');
-  if (candValue !== null && !Number.isFinite(candValue)) return fail('Candidate value must be numeric or blank.');
+  if (!state.flag) return fail('Flag one reading on the scan before finishing.');
   errorBox.hidden = true;
-
   const well = state.well;
   const chosenKey = choice === 'A' ? state.mapping.A : choice === 'B' ? state.mapping.B : null;
   const assistanceNote = $('#assistance-note').value.trim();
+  const reason = $('#reason').value.trim();
+  let answer;
+  try {
+    answer = await loadAnswer();
+  } catch (err) {
+    return fail(String(err.message || err));
+  }
+  const key = answer.wells[well.key];
+  const chosenAnswer = chosenKey ? key[chosenKey] : null;
   const record = {
     reviewer_id: state.reviewerId,
     role: $('#role').value,
@@ -456,31 +447,28 @@ async function submitReview(ev) {
     elapsed_seconds: Math.round((Date.now() - state.startedAt) / 1000),
     completed: true,
     choice,
-    missing_count: Number(missingText),
-    depth_ft: depth,
-    reference_gapi: refValue,
-    candidate_gapi: candValue,
-    assistance: $('#assistance').value === 'yes' ? `yes${assistanceNote ? `: ${assistanceNote}` : ''}` : 'none',
+    missing_count: chosenAnswer ? chosenAnswer.missing : null,
+    depth_ft: state.flag.depth_ft,
+    reference_gapi: state.flag.reference_gapi,
+    candidate_gapi: state.flag.candidate_gapi,
+    assistance:
+      $('#assistance').value === 'yes'
+        ? `yes${assistanceNote ? `: ${assistanceNote}` : ''}`
+        : 'none',
     reason,
   };
-  let answer;
-  try {
-    answer = await loadAnswer();
-  } catch (err) {
-    return fail(String(err.message || err));
-  }
-  const key = answer.wells[well.key];
-  const betterKey = key.better;
-  const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
-  const chosenAnswer = chosenKey ? key[chosenKey] : null;
-  const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
-  const missingCorrect = chosenAnswer ? record.missing_count === chosenAnswer.missing : null;
-  const example = chosenKey
-    ? checkExample(well, chosenKey, record)
-    : { ok: null, text: 'Not checked because you selected uncertain.' };
-
+  state.record = record;
   state.csv = buildCsv(record);
   clearInterval(state.timerId);
+  const betterKey = key.better;
+  const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
+  const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
+  const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
+  const flagOk = state.flag.status === 'missing' || state.flag.status === 'outside tolerance';
+  const flagText =
+    `${state.flag.depth_ft.toFixed(2)} ft · reference ${fmt(state.flag.reference_gapi)} GAPI · ` +
+    `candidate ${fmt(state.flag.candidate_gapi)} GAPI · ${state.flag.status}`;
+
   $('#workspace').hidden = true;
   $('#result').hidden = false;
   const summary = $('#result-summary');
@@ -504,22 +492,22 @@ async function submitReview(ev) {
   add('Your choice', choice === 'uncertain' ? 'Uncertain' : `File ${choice}`);
   add(
     'More readings within tolerance',
-    `${mark(choiceCorrect, `File ${betterLabel} (${key[betterKey].method})`)}`
+    mark(choiceCorrect, `File ${betterLabel} (${key[betterKey].method})`)
   );
-  const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
   add('Other file', `${key[otherKey].method}`);
   add(
-    'Missing readings in your chosen file',
-    chosenAnswer
-      ? `${mark(missingCorrect, `reported ${record.missing_count}; actual ${chosenAnswer.missing}`)}`
-      : 'Not applicable'
+    'Missing readings in chosen file',
+    chosenAnswer ? `${chosenAnswer.missing}` : 'Not applicable'
   );
-  add('Cited depth example', mark(example.ok, example.text));
+  add('Flagged reading', mark(flagOk, flagText));
   add('Assistance', record.assistance);
   summary.appendChild(table);
   $('#result-note').textContent =
-    'This response stays in your browser. Download or copy the CSV and send it to the study contact. ' +
-    'File identities are revealed above only after you finished.';
+    'This response stays in your browser unless you choose to send anonymous feedback. ' +
+    'You can also download or copy the CSV. File identities are revealed above only after you finished.';
+  const sendButton = $('#open-send');
+  sendButton.disabled = false;
+  sendButton.textContent = 'Send anonymous feedback';
 
   $('#download-csv').onclick = () => {
     const blob = new Blob([state.csv], { type: 'text/csv' });
@@ -541,6 +529,84 @@ async function submitReview(ev) {
   window.scrollTo(0, 0);
 }
 
+function openSendDialog() {
+  if (!state.record) return;
+  const record = state.record;
+  const preview = $('#send-preview');
+  preview.replaceChildren();
+  const table = document.createElement('table');
+  table.className = 'result-table';
+  const rows = [
+    ['Role', record.role],
+    ['Example', `API ${record.well}`],
+    ['Assignment', record.order],
+    ['Decision', record.choice === 'uncertain' ? 'Uncertain' : `File ${record.choice}`],
+    ['Flagged reading', `${record.depth_ft} ft · ref ${fmt(record.reference_gapi)} · cand ${fmt(record.candidate_gapi)} (${state.flag.status})`],
+    ['Missing count (chosen file)', record.missing_count === null ? 'n/a' : record.missing_count],
+    ['Explanation', record.reason || '(none)'],
+    ['Elapsed', `${record.elapsed_seconds} s`],
+    ['Assistance', record.assistance],
+  ];
+  for (const [label, value] of rows) {
+    const tr = document.createElement('tr');
+    const a = document.createElement('td');
+    a.textContent = label;
+    const b = document.createElement('td');
+    b.textContent = String(value);
+    tr.append(a, b);
+    table.appendChild(tr);
+  }
+  preview.appendChild(table);
+  $('#quote-permission').checked = false;
+  $('#send-status').textContent = '';
+  $('#confirm-send').disabled = false;
+  $('#send-dialog').showModal();
+}
+
+async function confirmSend() {
+  if (!state.record) return;
+  const status = $('#send-status');
+  const record = state.record;
+  const payload = {
+    reviewer_id: record.reviewer_id,
+    role: record.role,
+    well: record.well,
+    assignment: record.order,
+    condition: record.condition,
+    choice: record.choice,
+    missing_count: record.missing_count,
+    flagged_depth_ft: record.depth_ft,
+    flagged_reference_gapi: record.reference_gapi,
+    flagged_candidate_gapi: record.candidate_gapi,
+    flagged_status: state.flag.status,
+    assistance: record.assistance,
+    explanation: record.reason,
+    quote_permission: $('#quote-permission').checked,
+    elapsed_seconds: record.elapsed_seconds,
+  };
+  status.textContent = 'Sending…';
+  $('#confirm-send').disabled = true;
+  try {
+    const res = await fetch('/api/review-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    status.textContent =
+      `Sent anonymously · response #${data.id} · ${data.created_at}. Thank you.`;
+    $('#open-send').disabled = true;
+    $('#open-send').textContent = 'Feedback sent';
+    $('#result-note').textContent =
+      'Anonymous feedback sent. You can still download or copy your response CSV.';
+  } catch (err) {
+    status.textContent =
+      `Could not send (${err.message || err}). Your response is still available to download as CSV.`;
+    $('#confirm-send').disabled = false;
+  }
+}
+
 function resetToIntro() {
   clearInterval(state.timerId);
   $('#workspace').hidden = true;
@@ -553,7 +619,11 @@ function wire() {
   $('#begin').addEventListener('click', beginReview);
   $('#analyze').addEventListener('click', renderAnalysis);
   $('#response-form').addEventListener('submit', submitReview);
+  $('#flag-reading').addEventListener('click', flagReading);
   $('#restart').addEventListener('click', resetToIntro);
+  $('#open-send').addEventListener('click', openSendDialog);
+  $('#cancel-send').addEventListener('click', () => $('#send-dialog').close());
+  $('#confirm-send').addEventListener('click', confirmSend);
   $('#depth-slider').addEventListener('input', ev => setCursor(Number(ev.target.value)));
   $('#prev-depth').addEventListener('click', () => setCursor(state.cursor - 1));
   $('#next-depth').addEventListener('click', () => setCursor(state.cursor + 1));
@@ -585,6 +655,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const res = await fetch('/review/data.json');
     if (!res.ok) throw new Error('Review data is unavailable.');
     state.data = await res.json();
+    $('#begin').disabled = false;
   } catch (err) {
     $('#begin').disabled = true;
     const p = document.createElement('p');

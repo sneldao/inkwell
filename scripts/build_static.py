@@ -1,8 +1,12 @@
-"""Build the static hosted demonstration and reviewer pilot from frozen fixtures.
+"""Build the static hosted experience from frozen public fixtures.
 
-Runs deterministic scoring once in the build environment (never in the browser)
-and writes precomputed public audit responses, neutral review files and the two
-front ends into an output directory suitable for Cloudflare Pages or GitHub Pages.
+Produces three entry points from the same precomputed evidence:
+  /                 The Challenge (interactive, mobile-first front door)
+  /audit/           The Audit Lab (full audit bench, static replay)
+  /review/          The independent reviewer study
+
+Runs deterministic scoring once in the build environment (never in the browser).
+No uploads, no live model calls and no server-side scoring exist in the output.
 
 Usage:
     uv run --frozen python scripts/build_static.py --out dist
@@ -21,6 +25,7 @@ from inkwell.audit import SECOND_TASK_ID, TASK_ID, synthetic_las
 from inkwell.tasks import load_tasks
 
 ROOT = Path(__file__).resolve().parents[1]
+CHALLENGE_SOURCE = ROOT / "web" / "challenge"
 REVIEW_SOURCE = ROOT / "web" / "review"
 REVIEW_TASKS = (TASK_ID, SECOND_TASK_ID)
 CASES = ("control", "shift", "inverted", "noise", "gap", "offscale")
@@ -34,11 +39,12 @@ EXPECTED_REVIEW = {
 }
 BANNER = (
     '    <p class="demo-banner" role="note">'
-    "<strong>Hosted demonstration</strong> — replays precomputed public WVGES "
+    "<strong>Hosted Audit Lab</strong> — replays precomputed public WVGES "
     "examples. No uploads and no live model calls. The full application, including "
-    'upload scoring, is in the repository. <a href="/review/">Independent reviewer '
-    "pilot</a></p>\n"
+    'upload scoring, is in the repository. <a href="/">The Challenge</a> · '
+    '<a href="/review/">Independent reviewer study</a></p>\n'
 )
+CHALLENGE_MODES = ("trace", "coverage", "gap")
 
 
 def write_json(path: Path, data: object) -> None:
@@ -68,6 +74,129 @@ def neutral_candidate(raw: bytes, label: str) -> bytes:
     return text.encode("ascii")
 
 
+def _column(report: dict, column: int) -> list:
+    return [row[column] for row in report["samples"]]
+
+
+def _counts(report: dict) -> dict:
+    metrics = report["metrics"]
+    delivered = metrics["delivered_samples"]
+    outside = metrics["outside_5pct_samples"]
+    missing = metrics["missing_samples"]
+    requested = metrics["samples"]
+    returned = delivered + outside
+    return {
+        "requested": requested,
+        "returned": returned,
+        "coverage_pct": round(100 * returned / requested, 2),
+        "delivered": delivered,
+        "outside": outside,
+        "missing": missing,
+        "within_pct": round(100 * delivered / requested, 2),
+    }
+
+
+def _challenge_data(
+    fixture_reports: dict[tuple[str, str], dict],
+    tasks: dict[str, object],
+    challenge_img: Path,
+) -> dict:
+    trace_report = fixture_reports[(TASK_ID, "grid-filtered")]
+    trace_depth = trace_report["metrics"]["max_error_depth_ft"]
+    trace_row = next(row for row in trace_report["samples"] if row[0] == trace_depth)
+    trace = {
+        "well": "4700101200",
+        "api": "4700101200",
+        "depth_ft": trace_depth,
+        "curve": "GR",
+        "reference_gapi": trace_row[1],
+        "candidate_gapi": trace_row[2],
+        "scale_min": trace_report["task"]["track"]["scale_min"],
+        "scale_max": trace_report["task"]["track"]["scale_max"],
+        "audit_link": "/audit/?well=1200&depth=1884.5&method=filtered",
+    }
+    for key in ("original", "mirror"):
+        stem = "grid-filtered-review" if key == "original" else "grid-filtered-mirror"
+        review = json.loads((DATA / "reviews" / f"{stem}.json").read_text())
+        image_src = DATA / "reviews" / f"{stem}.png"
+        challenge_img.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(image_src, challenge_img / f"{stem}.png")
+        trace[key] = {
+            "image": f"/challenge/img/{stem}.png",
+            "selection": review["parsed"]["selection"],
+            "reference_marker": review["reference_marker"],
+            "observation": review["parsed"]["observation"],
+            "receipt": {
+                "served_model": review["receipt"].get("served_model"),
+                "total_tokens": review["receipt"].get("total_tokens"),
+                "reported_cost_usd": review["receipt"].get("reported_cost_usd"),
+                "finish_reason": review["receipt"].get("finish_reason"),
+            },
+        }
+
+    baseline_668 = fixture_reports[(SECOND_TASK_ID, "scan-only")]
+    filtered_668 = fixture_reports[(SECOND_TASK_ID, "grid-filtered")]
+    coverage = {
+        "well": "4700100668",
+        "api": "4700100668",
+        "requested": baseline_668["metrics"]["samples"],
+        "candidates": {
+            "A": {
+                "label": "Candidate A",
+                "method": METHOD_NAMES["scan-only"],
+                **_counts(baseline_668),
+            },
+            "B": {
+                "label": "Candidate B",
+                "method": METHOD_NAMES["grid-filtered"],
+                **_counts(filtered_668),
+            },
+        },
+        "tolerance_gapi": baseline_668["tolerance_gapi"],
+        "audit_link": "/audit/?well=668&depth=351&method=baseline",
+        "samples": {
+            "depths": _column(filtered_668, 0),
+            "reference": _column(filtered_668, 1),
+            "A": _column(baseline_668, 2),
+            "B": _column(filtered_668, 2),
+        },
+    }
+
+    gap_report = fixture_reports[(TASK_ID, "gap")]
+    gap_rows = gap_report["samples"]
+    missing_depths = [row[0] for row in gap_rows if row[1] is not None and row[2] is None]
+    gap = {
+        "well": "4700101200",
+        "api": "4700101200",
+        "synthetic": True,
+        "method": "Synthetic gap control",
+        "mae": gap_report["metrics"]["mae"],
+        "pearson_r": gap_report["metrics"]["pearson_r"],
+        "missing_positions": len(missing_depths),
+        "missing_feet": gap_report["metrics"]["largest_missing_gap_depth"],
+        "gap_start_ft": min(missing_depths),
+        "gap_stop_ft": max(missing_depths) + gap_report["metrics"]["depth_step"],
+        "depth_start_ft": gap_report["metrics"]["depth_start"],
+        "depth_stop_ft": gap_report["metrics"]["depth_stop"],
+        "depth_step": gap_report["metrics"]["depth_step"],
+        "track": tasks[TASK_ID].track.model_dump(),
+        "scan_url": f"/data/scans/{TASK_ID}.json",
+        "audit_link": "/audit/?well=1200&depth=1587.5&case=gap",
+        "samples": {
+            "depths": _column(gap_report, 0),
+            "reference": _column(gap_report, 1),
+            "candidate": _column(gap_report, 2),
+        },
+    }
+    return {
+        "attribution": "West Virginia Geological and Economic Survey",
+        "site": "inkwell.persidian.com",
+        "trace": trace,
+        "coverage": coverage,
+        "gap": gap,
+    }
+
+
 def build(out: Path) -> dict:
     if out.exists():
         shutil.rmtree(out)
@@ -81,10 +210,12 @@ def build(out: Path) -> dict:
     for path in sorted(WEB.glob("*.las")):
         shutil.copy2(path, static_out / path.name)
     shutil.copytree(DATA / "previews", out / "previews")
+
+    # Audit Lab at /audit/
     index = (WEB / "index.html").read_text(encoding="utf-8")
     index = index.replace(
-        "    <section class=\"context\"",
-        BANNER + "    <section class=\"context\"",
+        '    <section class="context"',
+        BANNER + '    <section class="context"',
         1,
     )
     index = index.replace(
@@ -95,15 +226,17 @@ def build(out: Path) -> dict:
     )
     if "static-demo.js" not in index or "demo-banner" not in index:
         raise ValueError("Failed to inject the static demonstration shim")
-    (out / "index.html").write_text(index, encoding="utf-8")
+    (out / "audit").mkdir()
+    (out / "audit" / "index.html").write_text(index, encoding="utf-8")
 
-    tasks = [
+    tasks_list = [
         task
         for task in load_tasks(DATA / "tasks.json")
         if task.status == "verified" and task.split == "public"
     ]
+    tasks = {task.task_id: task for task in tasks_list}
     fixture_reports: dict[tuple[str, str], dict] = {}
-    for task in tasks:
+    for task in tasks_list:
         task_id = task.task_id
         suffix_text = suffix(task_id)
         write_json(out / "data" / "scans" / f"{task_id}.json", evidence_png(task_id))
@@ -119,10 +252,30 @@ def build(out: Path) -> dict:
             (static_out / "synthetic").mkdir(exist_ok=True)
             (static_out / "synthetic" / f"{case}{suffix_text}.las").write_bytes(raw)
             report = evidence(raw, case, task_id)
+            fixture_reports[(task_id, case)] = report
             trimmed = {k: v for k, v in report.items() if k != "scan"}
             write_json(audit_dir / f"{case}.json", trimmed)
 
-    # Independent reviewer experience
+    # The Challenge at /, /challenge/trace|coverage|gap/
+    challenge_out = out / "challenge"
+    challenge_out.mkdir()
+    for name in ("challenge.css", "challenge.js", "cards.js"):
+        shutil.copy2(CHALLENGE_SOURCE / name, challenge_out / name)
+    template = (CHALLENGE_SOURCE / "index.html").read_text(encoding="utf-8")
+    if 'data-challenge="trace"' not in template:
+        raise ValueError("Challenge template needs a data-challenge placeholder")
+    for mode in CHALLENGE_MODES:
+        page = template.replace('data-challenge="trace"', f'data-challenge="{mode}"', 1)
+        target_dir = challenge_out / mode
+        target_dir.mkdir()
+        (target_dir / "index.html").write_text(page, encoding="utf-8")
+    shutil.copy2(challenge_out / "trace" / "index.html", out / "index.html")
+    write_json(
+        out / "data" / "challenge.json",
+        _challenge_data(fixture_reports, tasks, challenge_out / "img"),
+    )
+
+    # Independent reviewer study at /review/
     review_out = out / "review"
     review_out.mkdir()
     for name in ("index.html", "review.js", "review.css"):
@@ -130,21 +283,21 @@ def build(out: Path) -> dict:
     review_wells = []
     answer_wells = {}
     for task_id in REVIEW_TASKS:
-        task = next(t for t in tasks if t.task_id == task_id)
+        task = tasks[task_id]
         api = api_from_task_id(task_id)
         scan_only = fixture_reports[(task_id, "scan-only")]
         filtered = fixture_reports[(task_id, "grid-filtered")]
-        depths = [row[0] for row in filtered["samples"]]
-        reference = [row[1] for row in filtered["samples"]]
-        if depths != [row[0] for row in scan_only["samples"]]:
+        depths = _column(filtered, 0)
+        reference = _column(filtered, 1)
+        if depths != _column(scan_only, 0):
             raise ValueError("Fixture reports do not share the depth lattice")
-        if reference != [row[1] for row in scan_only["samples"]]:
+        if reference != _column(scan_only, 1):
             raise ValueError("Fixture reports do not share the reference curve")
         samples = {
             "depths": depths,
             "reference": reference,
-            "candidate_1": [row[2] for row in scan_only["samples"]],
-            "candidate_2": [row[2] for row in filtered["samples"]],
+            "candidate_1": _column(scan_only, 2),
+            "candidate_2": _column(filtered, 2),
         }
         files_dir = review_out / "files" / api
         files_dir.mkdir(parents=True)
@@ -230,9 +383,10 @@ def build(out: Path) -> dict:
     )
     write_json(review_out / "answer.json", {"wells": answer_wells})
     return {
-        "tasks": len(tasks),
-        "audit_reports": len(tasks) * (2 + len(CASES)),
+        "tasks": len(tasks_list),
+        "audit_reports": len(tasks_list) * (2 + len(CASES)),
         "review_wells": len(review_wells),
+        "challenges": len(CHALLENGE_MODES),
     }
 
 
@@ -248,4 +402,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

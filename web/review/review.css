@@ -121,3 +121,36 @@ fieldset label { margin-right: 1rem; }
   body { background: #fff; }
   .card, .viewer { box-shadow: none; }
 }
+
+.flag-box {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  margin: 0.6rem 0;
+  background: #fffdf6;
+}
+.flag-box p { margin: 0 0 0.5rem; }
+.flag-summary {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+.flag-summary.flagged { color: var(--teal-accent); font-weight: 600; }
+.send-dialog {
+  max-width: 620px;
+  width: calc(100vw - 2rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 1rem 1.2rem;
+  box-shadow: var(--shadow);
+}
+.send-dialog::backdrop { background: rgb(15 61 59 / 0.45); }
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
+.checkbox-field input { width: auto; margin: 0; }
