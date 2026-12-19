@@ -90,6 +90,20 @@
     return !report.candidate.method && !report.candidate.case && !isSynthetic(report);
   }
 
+  function syntheticDescription(report) {
+    const descriptions = {
+      control: 'Exact-reference synthetic control: an unperturbed copy of the reference; no defect was introduced.',
+      shift: 'Synthetic depth-shift control: candidate readings were shifted relative to the reference.',
+      inverted: 'Synthetic inverted control: candidate values were inverted across the printed scale.',
+      noise: 'Synthetic noise control: seeded noise was added to reference readings.',
+      gap: 'Synthetic gap control: a 25 ft interval was removed from the reference readings.',
+      offscale: 'Synthetic off-scale control: a 10 ft interval was set beyond the printed scale.',
+    };
+    const key = report.candidate.case;
+    if (key && descriptions[key]) return descriptions[key];
+    return 'Synthetic control: generated from the reference to test the audit; not a supplier failure.';
+  }
+
   function followUp(report, finding) {
     const track = report.task.track;
     const outside =
@@ -97,7 +111,10 @@
       finding.candidate !== null &&
       Math.abs(finding.candidate - finding.reference) > finding.tolerance;
     if (isSynthetic(report)) {
-      return 'Explain the deliberately introduced defect: this synthetic candidate was generated from the reference to test the audit. It is not a supplier failure.';
+      if (report.candidate.case === 'control') {
+        return 'No discrepancy is expected: this is an exact-reference control used to test the audit, not a supplier failure.';
+      }
+      return `${syntheticDescription(report)} This is a deliberately generated control, not a supplier failure.`;
     }
     if (finding.status === 'Missing candidate reading') {
       return 'Confirm whether the reading was intentionally omitted or lost during extraction.';
@@ -115,8 +132,14 @@
       return 'Check extraction against the printed grid and neighboring trace.';
     }
     const lag = report.metrics?.best_lag_depth;
-    if (outside && lag !== null && lag !== undefined && Math.abs(lag) >= 0.5) {
-      return 'A strong depth-lag diagnostic is present; investigate possible depth registration before amplitude correction.';
+    if (outside && lag !== null && lag !== undefined) {
+      const before = report.metrics?.pearson_r;
+      const after = report.metrics?.pearson_r_after_lag;
+      const rText =
+        before !== null && before !== undefined && after !== null && after !== undefined
+          ? `Correlation changed from ${Number(before).toFixed(3)} to ${Number(after).toFixed(3)}.`
+          : 'Correlation change was not available.';
+      return `The best tested constant shift was ${lag >= 0 ? '+' : ''}${Number(lag).toFixed(2)} ft. ${rText} Check depth registration before interpreting this as an amplitude error.`;
     }
     if (finding.status === 'Outside tolerance') {
       return 'Compare the original scan, curve identity, calibration and digitized value before returning this reading.';
@@ -126,8 +149,8 @@
 
   function headingFor(report, finding) {
     if (isSynthetic(report)) return 'SYNTHETIC CONTROL EVIDENCE';
-    if (isUploaded(report)) return 'LOCAL READING EVIDENCE';
     if (finding.status === 'Within example tolerance') return 'READING EVIDENCE';
+    if (isUploaded(report)) return 'LOCAL READING EVIDENCE';
     return 'DISCREPANCY RECEIPT';
   }
 
@@ -151,10 +174,12 @@
     const finding = findingAt(report, depth);
     const synthetic = isSynthetic(report);
     const uploaded = isUploaded(report);
+    const within = finding.status === 'Within example tolerance';
     let heading = 'Supplier return request';
     if (synthetic) heading = 'Synthetic control explanation';
+    else if (within && uploaded) heading = 'Local reading evidence note (uploaded candidate; within tolerance)';
+    else if (within) heading = 'Reading evidence note (within tolerance)';
     else if (uploaded) heading = 'Local supplier return request (uploaded candidate — not a public finding)';
-    else if (finding.status === 'Within example tolerance') heading = 'Reading evidence note (within tolerance)';
     const lines = [
       heading,
       `Well API ${report.task.task_id.match(/(\d{10})/)?.[1] || report.task.task_id}`,
@@ -169,15 +194,21 @@
       `Suggested follow-up: ${followUp(report, finding)}`,
       `Candidate provenance: ${
         synthetic
-          ? 'synthetic control generated from the reference'
+          ? syntheticDescription(report)
           : uploaded
             ? 'locally uploaded candidate'
             : 'Inkwell demo method on a public fixture'
       }`,
       'Reference provenance: published digital reference log, West Virginia Geological and Economic Survey.',
-      'Note: this is an engineering discrepancy against an approximately registered reference, not a confirmed extraction error.',
-      `Candidate SHA-256: ${report.candidate.sha256}`,
     ].filter(Boolean);
+    if (synthetic) {
+      lines.push('This is a synthetic control, not a supplier failure.');
+    } else if (within) {
+      lines.push('No correction request is made at this depth: the reading is within the example tolerance.');
+    } else {
+      lines.push('Note: this is an engineering discrepancy against an approximately registered reference, not a confirmed extraction error.');
+    }
+    lines.push(`Candidate SHA-256: ${report.candidate.sha256}`);
     if (uploaded) {
       lines.push('Do not share proprietary measurements; this receipt is local evidence only.');
     }
@@ -224,12 +255,10 @@
     const uploaded = isUploaded(report);
     if (synthetic) {
       ctx.fillStyle = AMBER;
-      ctx.font = `700 16px ${SANS}`;
-      ctx.fillText(
-        'Synthetic control · generated from the reference with a deliberate defect · not a supplier failure',
-        60,
-        154
-      );
+      ctx.font = `700 15px ${SANS}`;
+      const syntheticText = syntheticDescription(report);
+      const syntheticLines = wrap(ctx, syntheticText, width - 120).slice(0, 2);
+      syntheticLines.forEach((line, i) => ctx.fillText(line, 60, 148 + i * 19));
     } else if (uploaded) {
       ctx.fillStyle = '#a3362a';
       ctx.font = `700 16px ${SANS}`;

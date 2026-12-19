@@ -1,17 +1,26 @@
 # D1 schema migrations
 
-`schema.sql` is the current schema for a fresh database (schema version 2).
+`schema.sql` is the current schema for a fresh database (schema version 3:
+`submission_id NOT NULL` plus nullable `attempt_id`).
 
-For an existing database created from commit `b633afa` (which used `dedupe_key`
-for content-hash idempotency), apply the non-destructive migration instead of
-recreating the table:
+## From commit `b633afa` (nullable `dedupe_key`)
+
+Apply both migrations in order. They are non-destructive: existing rows keep
+their content hash as `submission_id`, and legacy NULL rows receive
+`legacy-<id>`. The rebuilt table has the same NOT NULL constraint as a fresh
+database.
 
 ```bash
 wrangler d1 execute inkwell-feedback --remote --file=deploy/migrations/001_submission_id.sql
+wrangler d1 execute inkwell-feedback --remote --file=deploy/migrations/002_attempt_id.sql
 ```
 
-The migration renames `dedupe_key` to `submission_id` (preserving existing rows),
-drops the old unique index, and creates the new unique index. Existing rows keep
-their content hash as `submission_id`; new submissions use the client-provided
-per-submission identifier. For earlier schemas before `b633afa`, create a fresh
-database from `schema.sql`.
+## From commit `e460b27` (`submission_id`, no `attempt_id`)
+
+Apply only the second migration:
+
+```bash
+wrangler d1 execute inkwell-feedback --remote --file=deploy/migrations/002_attempt_id.sql
+```
+
+For schemas older than `b633afa`, create a fresh database from `schema.sql`.

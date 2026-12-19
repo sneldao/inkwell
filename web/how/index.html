@@ -22,7 +22,9 @@
       .how-stat span { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mint); }
       .how-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; }
       .how-actions a { text-decoration: none; }
-      .how-main a { color: var(--accent); }
+      .how-main a:not(.primary):not(.secondary) { color: var(--accent); }
+      .how-main a.primary { color: #ffffff; }
+      .how-table { margin: 1rem 0; }
       .how-note { background: var(--paper-2); border: 1px solid var(--rule); padding: 0.8rem 1rem; font-size: 0.88rem; }
     </style>
   </head>
@@ -44,7 +46,9 @@
       <p class="lede">
         On a public West Virginia scan, one demo digitizer returned readings at
         98.40% of requested depths. Only 0.70% were within ±12.5 GAPI of the
-        published reference. Coverage alone would have accepted the wrong file.
+        published reference. Ranking by coverage alone would have favored the file
+        with substantially fewer usable readings. We have measured the ranking
+        reversal, not an actual procurement decision.
       </p>
 
       <section>
@@ -61,11 +65,22 @@
           digital reference, how many requested depths came back usable under a stated
           tolerance, and where should a reviewer look first?
         </p>
-        <div class="how-stat">
-          <div><strong>98.40%</strong><span>Coverage · 1,969 / 2,001</span></div>
-          <div><strong>0.70%</strong><span>Within tolerance · 14 / 2,001</span></div>
-          <div><strong>32</strong><span>Missing depths</span></div>
-        </div>
+        <table class="data-table how-table">
+          <thead><tr><th>Public WVGES example · 4700100668</th><th>Scan baseline</th><th>Grid filtered</th></tr></thead>
+          <tbody>
+            <tr><td>Requested readings</td><td>2,001</td><td>2,001</td></tr>
+            <tr><td>Returned</td><td>1,969</td><td>1,813</td></tr>
+            <tr><td>Within ±12.5 GAPI</td><td>14</td><td>1,767</td></tr>
+            <tr><td>Outside tolerance</td><td>1,955</td><td>46</td></tr>
+            <tr><td>Missing</td><td>32</td><td>188</td></tr>
+            <tr><td>Delivered within tolerance</td><td>0.70%</td><td>88.31%</td></tr>
+          </tbody>
+        </table>
+        <p>
+          The filtered extraction returns 156 fewer readings, yet delivers 1,753
+          more readings within tolerance. Neither file should be accepted on
+          coverage alone.
+        </p>
         <p class="how-actions">
           <a class="primary" href="/audit/?well=668&amp;depth=351&amp;method=baseline">Inspect the 351 ft finding →</a>
           <a class="secondary" href="/">Try the Challenge →</a>
@@ -90,8 +105,9 @@
         </ul>
         <p class="how-actions">
           <a class="secondary" href="/audit/">Open the Audit Lab →</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/scripts/verify_export.py" rel="noopener">Export verifier source</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/JUDGE.md" rel="noopener">Key-free judge replay</a>
           <a class="link-btn" href="https://github.com/sneldao/inkwell" rel="noopener">Repository</a>
-          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/JUDGE.md" rel="noopener">Judge replay</a>
         </p>
       </section>
 
@@ -114,8 +130,9 @@
         </p>
         <p class="how-actions">
           <a class="secondary" href="/challenge/trace/">See the Human · Model · Reference comparison →</a>
-          <a class="link-btn" href="https://github.com/sneldao/inkwell/tree/main/data/wvges/reviews" rel="noopener">Recorded reviews and receipts</a>
-          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/data/wvges/check-protocol.md" rel="noopener">Additional-window protocol</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/tree/main/data/wvges/reviews" rel="noopener">Recorded Nexus evidence</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/data/wvges/check-protocol.md" rel="noopener">Frozen additional-window protocol</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell#build-process-and-ai-assistance" rel="noopener">Build process and AI assistance</a>
         </p>
         <p class="how-note">
           Selected discrepancies, not a model-accuracy estimate. The hosted

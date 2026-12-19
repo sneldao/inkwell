@@ -365,6 +365,7 @@ function setupTrace() {
         reference: trace.original.reference_marker,
         message,
         image: trace.original.image,
+        markers: trace.markers,
       };
     },
     mode =>
@@ -713,6 +714,8 @@ function setupCoverage() {
       scan: state.coverageScan,
       focusDepth: 351,
       span,
+      tolerance: coverage.tolerance_gapi,
+      benchmarkLabel: 'fixed ±12.5 GAPI benchmark',
     });
   };
 
@@ -934,6 +937,21 @@ function setupGap() {
     }
   };
 
+  const renderGapNext = () => {
+    const progress = loadProgress();
+    const gapDone = isComplete('gap', progress);
+    renderNext(
+      'gap-next',
+      allComplete(progress)
+        ? "You've investigated three different ways a digitization can mislead a reviewer."
+        : gapDone
+          ? 'Challenge 03 complete. Try the remaining challenges to unlock your field report.'
+          : 'Complete this investigation by flagging the interval you think is missing, or use Show me.',
+      '/audit/',
+      'Explore the Audit Lab →'
+    );
+  };
+
   const revealFound = (guided, flaggedLabel) => {
     const wasFound = state.gapFound;
     state.gapFound = true;
@@ -960,6 +978,7 @@ function setupGap() {
     });
     renderGapPlot();
     renderFieldReport();
+    renderGapNext();
   };
 
   lens.addEventListener('input', renderGapPlot);
@@ -1027,12 +1046,7 @@ function setupGap() {
         guided: state.gapGuided || Boolean(previousGap.guided),
       },
     });
-    renderNext(
-      'gap-next',
-      "You've investigated three different ways a digitization can mislead a reviewer.",
-      '/audit/',
-      'Explore the Audit Lab →'
-    );
+    renderGapNext();
     renderGapPlot();
     if (await ensureGapScan()) renderGapPlot();
   });

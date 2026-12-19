@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS review_responses (
   assistance TEXT,
   explanation TEXT,
   quote_permission INTEGER NOT NULL DEFAULT 0,
-  submission_id TEXT NOT NULL
+  submission_id TEXT NOT NULL,
+  attempt_id TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_review_responses_submission
@@ -33,3 +34,6 @@ CREATE INDEX IF NOT EXISTS idx_review_responses_created
 
 CREATE INDEX IF NOT EXISTS idx_review_responses_reviewer
   ON review_responses(reviewer_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_review_responses_attempt
+  ON review_responses(attempt_id);

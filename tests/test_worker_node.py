@@ -15,6 +15,14 @@ def test_worker_contract_node_tests() -> None:
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not available in this environment")
+    capability = subprocess.run(
+        [node, "-e", "require('node:sqlite')"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if capability.returncode != 0:
+        pytest.skip("node:sqlite is unavailable (Node >= 22.5 required)")
     result = subprocess.run(
         [node, "--test", str(ROOT / "tests" / "js" / "worker.test.mjs")],
         capture_output=True,

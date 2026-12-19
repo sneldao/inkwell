@@ -62,6 +62,7 @@ function env() {
 function payload(overrides = {}) {
   return {
     submission_id: 'web-test-1',
+    attempt_id: 'attempt-test-1',
     reviewer_id: 'web-test',
     role: 'researcher',
     well: '4700100668',
@@ -110,6 +111,7 @@ test('valid submission stores fields and is idempotent by submission_id', async 
   assert.equal(row.missing_count_derived, 1);
   assert.equal(row.completed, 1);
   assert.equal(row.quote_permission, 0);
+  assert.equal(row.attempt_id, 'attempt-test-1');
 
   const retry = await post(payload(), database);
   assert.equal(retry.status, 200);
@@ -194,6 +196,7 @@ test('missing evidence sufficiency and prior exposure are stored as null, not de
     .get('web-null');
   assert.equal(row.evidence_sufficiency, null);
   assert.equal(row.prior_exposure, null);
+  assert.equal(row.attempt_id, 'attempt-test-1');
 });
 
 test('per-reviewer rate limit applies', async () => {

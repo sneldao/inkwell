@@ -3,7 +3,7 @@
 const $ = sel => document.querySelector(sel);
 const COLORS = { a: '#c1440e', b: '#1d4ed8', ref: '#12756e' };
 const CSV_COLUMNS = [
-  'submission_id', 'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
+  'submission_id', 'attempt_id', 'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
   'completed', 'choice', 'missing_count', 'missing_count_derived', 'depth_ft',
   'reference_gapi', 'candidate_gapi', 'assistance', 'reason', 'record_type',
   'prior_exposure', 'evidence_sufficiency', 'evidence_missing',
@@ -22,6 +22,8 @@ const state = {
   record: null,
   csv: '',
   submitting: false,
+  sending: false,
+  attemptId: null,
   sendIds: new Map(),
   show: { scan: true, a: true, b: true, ref: true },
 };
@@ -269,6 +271,8 @@ function beginReview() {
   state.answer = null;
   state.record = null;
   state.csv = '';
+  state.sendIds = new Map();
+  state.sending = false;
   state.startedAt = Date.now();
   if (!state.reviewerId) {
     state.reviewerId = sessionStorage.getItem('inkwell-reviewer-id');
@@ -280,6 +284,9 @@ function beginReview() {
       sessionStorage.setItem('inkwell-reviewer-id', state.reviewerId);
     }
   }
+  state.attemptId = `${state.reviewerId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const nav = $('#review-nav');
+  if (nav) nav.hidden = true;
   $('#well-title').textContent = `Reviewing a public well log · ${well.label}`;
   $('#dl-a').href = well.files[mapping.A].url;
   $('#dl-b').href = well.files[mapping.B].url;
@@ -477,6 +484,7 @@ async function submitReview(ev) {
   const chosenAnswer = frozen.chosenKey ? key[frozen.chosenKey] : null;
   const record = {
     submission_id: frozen.submissionId,
+    attempt_id: state.attemptId,
     reviewer_id: state.reviewerId,
     role: $('#role').value,
     order: `A=${state.mapping.A},B=${state.mapping.B}`,
@@ -518,6 +526,8 @@ async function submitReview(ev) {
 
   $('#workspace').hidden = true;
   $('#result').hidden = false;
+  const reviewNav = $('#review-nav');
+  if (reviewNav) reviewNav.hidden = false;
   const summary = $('#result-summary');
   summary.replaceChildren();
   const table = document.createElement('table');
@@ -581,6 +591,7 @@ async function submitReview(ev) {
 function buildPayload(quotePermission) {
   const record = state.record;
   const base = {
+    attempt_id: record.attempt_id,
     reviewer_id: record.reviewer_id,
     role: record.role,
     well: record.well,
@@ -621,6 +632,7 @@ function renderSendPreview() {
   table.className = 'result-table';
   const rows = [
     ['Submission ID', payload.submission_id],
+    ['Review attempt ID', payload.attempt_id],
     ['Anonymous reviewer ID', payload.reviewer_id],
     ['Role', payload.role],
     ['Example', `API ${payload.well}`],
@@ -651,22 +663,27 @@ function renderSendPreview() {
 }
 
 function openSendDialog() {
-  if (!state.record) return;
+  if (!state.record || state.sending) return;
   $('#quote-permission').checked = false;
   renderSendPreview();
   $('#send-status').textContent = '';
   $('#confirm-send').disabled = false;
+  $('#cancel-send').disabled = false;
+  $('#quote-permission').disabled = false;
   $('#send-dialog').showModal();
 }
 
 async function confirmSend() {
-  if (!state.record) return;
+  if (!state.record || state.sending) return;
   const status = $('#send-status');
   const payload = buildPayload($('#quote-permission').checked);
   state.record.submission_id = payload.submission_id;
   state.csv = buildCsv(state.record);
+  state.sending = true;
   status.textContent = 'Sending…';
   $('#confirm-send').disabled = true;
+  $('#cancel-send').disabled = true;
+  $('#quote-permission').disabled = true;
   try {
     const res = await fetch('/api/review-feedback', {
       method: 'POST',
@@ -675,21 +692,29 @@ async function confirmSend() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    state.sending = false;
     status.textContent =
       `Sent anonymously · response #${data.id} · ${data.created_at}. Thank you.`;
     $('#open-send').disabled = true;
     $('#open-send').textContent = 'Feedback sent';
     $('#result-note').textContent =
       'Anonymous feedback sent. You can still download or copy your response CSV.';
+    $('#cancel-send').disabled = false;
   } catch (err) {
+    state.sending = false;
     status.textContent =
       `Could not send (${err.message || err}). Your response is still available to download as CSV.`;
     $('#confirm-send').disabled = false;
+    $('#cancel-send').disabled = false;
+    $('#quote-permission').disabled = false;
   }
 }
 
 function resetToIntro() {
   clearInterval(state.timerId);
+  state.sending = false;
+  const nav = $('#review-nav');
+  if (nav) nav.hidden = true;
   $('#workspace').hidden = true;
   $('#result').hidden = true;
   $('#intro').hidden = false;
@@ -706,6 +731,9 @@ function wire() {
   $('#cancel-send').addEventListener('click', () => $('#send-dialog').close());
   $('#confirm-send').addEventListener('click', confirmSend);
   $('#quote-permission').addEventListener('change', renderSendPreview);
+  $('#send-dialog').addEventListener('cancel', ev => {
+    if (state.sending) ev.preventDefault();
+  });
   $('#response-form').addEventListener('change', ev => {
     if (ev.target.name !== 'choice') return;
     resetFlag();

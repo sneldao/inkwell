@@ -1,6 +1,8 @@
 'use strict';
 
 // Shared before/after extraction comparison over the same registered scan.
+// Both candidate focus markers stay visible independently of the clip regions;
+// the divider only clips the surrounding extraction paths.
 (() => {
   let counter = 0;
 
@@ -28,11 +30,13 @@
   }
 
   function render(container, options) {
-    if (!container || !window.InkwellCompare) return;
+    if (!container) return null;
     const {
       depths, reference, left, right, track, scan,
       focusDepth = 351, span = 50,
       showReference = true,
+      tolerance = 12.5,
+      benchmarkLabel = 'fixed ±12.5 GAPI benchmark',
     } = options;
     const id = `compare-${++counter}`;
     const start = depths[0];
@@ -59,6 +63,16 @@
       }
       return d;
     };
+    const nearestIndex = z => {
+      let best = 0;
+      let bestD = Infinity;
+      depths.forEach((d, i) => {
+        const delta = Math.abs(d - z);
+        if (delta < bestD) { bestD = delta; best = i; }
+      });
+      return best;
+    };
+    const fmt = v => (v === null ? 'missing' : `${Number(v).toFixed(2)} GAPI`);
 
     container.replaceChildren();
     const header = document.createElement('div');
@@ -114,7 +128,16 @@
       x1: scan.width * 0.5, y1: yTop, x2: scan.width * 0.5, y2: yBot,
       stroke: '#e8b04b', 'stroke-width': 3,
     });
-    svg.appendChild(divider);
+    const knob = el('circle', {
+      cx: scan.width * 0.5, cy: (yTop + yBot) / 2, r: 11,
+      fill: '#e8b04b', stroke: '#0a2c2b', 'stroke-width': 2,
+    });
+    const crosshair = el('line', {
+      x1: 0, y1: 0, x2: scan.width, y2: 0,
+      stroke: 'rgba(30,27,20,0.5)', 'stroke-width': 1.2, 'stroke-dasharray': '5 3',
+    });
+    const markerGroup = el('g', {});
+    svg.append(crosshair, divider, knob, markerGroup);
     stage.appendChild(svg);
 
     const controls = document.createElement('div');
@@ -133,48 +156,114 @@
     refLabel.append(refBox, document.createTextNode(' show reference'));
     const readout = document.createElement('p');
     readout.className = 'ba-readout mono';
+    const note = document.createElement('p');
+    note.className = 'ba-note';
+    note.textContent =
+      `Counts shown are the ${benchmarkLabel}; example tolerance ±${Number(tolerance).toFixed(1)} GAPI.`;
     controls.append(slider, refLabel);
-    container.append(header, stage, controls, readout);
+    container.append(header, stage, controls, readout, note);
 
-    const focusIndex = (() => {
-      let best = 0;
-      let bestD = Infinity;
-      depths.forEach((z, i) => {
-        const d = Math.abs(z - focusDepth);
-        if (d < bestD) { bestD = d; best = i; }
-      });
-      return best;
-    })();
-    const renderReadout = () => {
+    let focusIndex = nearestIndex(focusDepth);
+    const setFocus = depth => {
+      const index = nearestIndex(depth);
+      const z = depths[index];
+      if (z < topZ || z > botZ) return false;
+      focusIndex = index;
+      renderFocus();
+      return true;
+    };
+    const statusFor = (value, ref) => {
+      if (value === null) return 'missing';
+      return Math.abs(value - ref) <= tolerance ? 'within tolerance' : 'outside tolerance';
+    };
+    const renderFocus = () => {
       const z = depths[focusIndex];
       const ref = reference[focusIndex];
       const lv = left.values[focusIndex];
       const rv = right.values[focusIndex];
-      const fmt = v => (v === null ? 'missing' : `${Number(v).toFixed(2)} GAPI`);
+      const y = depthToY(z, track.depth_anchors) - scan.y;
+      crosshair.setAttribute('y1', String(y));
+      crosshair.setAttribute('y2', String(y));
+      markerGroup.replaceChildren();
+      const mark = (value, color, label) => {
+        if (value === null) return;
+        const [x] = point(z, value, track, scan);
+        const cx = Math.max(8, Math.min(scan.width - 8, x));
+        markerGroup.appendChild(el('circle', {
+          cx, cy: y, r: 7, fill: '#ffffff', stroke: color, 'stroke-width': 3,
+        }));
+        const text = el('text', {
+          x: Math.max(4, Math.min(scan.width - 4, cx + 10)),
+          y: Math.max(yTop + 18, y - 10),
+          fill: color,
+          'font-size': Math.max(11, scan.width * 0.022),
+          'font-family': 'Menlo, Consolas, monospace',
+          'font-weight': '700',
+        });
+        text.textContent = label;
+        markerGroup.appendChild(text);
+      };
+      if (refBox.checked) mark(ref, '#12756e', 'REF');
+      mark(lv, '#c1440e', 'BASELINE');
+      mark(rv, '#1d4ed8', 'FILTERED');
+      const delta = (value) =>
+        value === null || ref === null ? '—' : Math.abs(value - ref).toFixed(2);
       readout.textContent =
-        `${Number(z).toFixed(2)} ft · reference ${fmt(ref)} · ${left.label} ${fmt(lv)} · ${right.label} ${fmt(rv)}`;
+        `${Number(z).toFixed(2)} ft · reference ${fmt(ref)} · ` +
+        `${left.label} ${fmt(lv)} (Δ ${delta(lv)}, ${statusFor(lv, ref)}) · ` +
+        `${right.label} ${fmt(rv)} (Δ ${delta(rv)}, ${statusFor(rv, ref)})`;
     };
-    renderReadout();
+    renderFocus();
 
-    slider.addEventListener('input', () => {
-      const fraction = Number(slider.value) / 100;
-      const x = scan.width * fraction;
+    const setFraction = fraction => {
+      const clamped = Math.min(1, Math.max(0, fraction));
+      const x = scan.width * clamped;
       leftRect.setAttribute('width', String(x));
       rightRect.setAttribute('x', String(x));
       rightRect.setAttribute('width', String(scan.width - x));
       divider.setAttribute('x1', String(x));
       divider.setAttribute('x2', String(x));
+      knob.setAttribute('cx', String(x));
+      slider.value = String(Math.round(clamped * 100));
+    };
+    slider.addEventListener('input', () => {
+      setFraction(Number(slider.value) / 100);
     });
+    // Direct dragging on the scan (mouse and touch via pointer events).
+    let dragging = false;
+    const dragTo = ev => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      setFraction((ev.clientX - rect.left) / rect.width);
+    };
+    stage.addEventListener('pointerdown', ev => {
+      dragging = true;
+      try {
+        stage.setPointerCapture?.(ev.pointerId);
+      } catch {
+        /* synthetic pointer or unsupported capture */
+      }
+      dragTo(ev);
+    });
+    stage.addEventListener('pointermove', ev => {
+      if (dragging) dragTo(ev);
+    });
+    stage.addEventListener('pointerup', () => { dragging = false; });
+    stage.addEventListener('pointercancel', () => { dragging = false; });
+
     refBox.addEventListener('change', () => {
       if (!referencePath) {
         referencePath = el('path', {
           d: pathFor(reference), fill: 'none', stroke: '#12756e',
           'stroke-width': 2.2, 'stroke-dasharray': '7 4', opacity: 0.9,
         });
-        svg.insertBefore(referencePath, divider);
+        svg.insertBefore(referencePath, crosshair);
       }
       referencePath.setAttribute('opacity', refBox.checked ? '0.9' : '0');
+      renderFocus();
     });
+
+    return { setFocus };
   }
 
   window.InkwellCompare = { render };

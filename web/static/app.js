@@ -22,6 +22,7 @@ const state = {
   cursor: null,
   aligned: false,
   show: { cand: true, ref: true, scan: true },
+  compare: null,
 };
 let pair = [];
 let busy = false;
@@ -307,6 +308,10 @@ function setCursor(index) {
   span.textContent = describeRow(z, r, v);
   $('#readout').replaceChildren(span);
   drawCursor();
+  const finding = currentFinding();
+  if (finding && state.compare && !state.compare.setFocus(finding.depth)) {
+    renderBeforeAfter();
+  }
 }
 
 function nearestSample(z) {
@@ -962,6 +967,7 @@ function renderBeforeAfter() {
     pair.length < 2
   ) {
     panel.hidden = true;
+    state.compare = null;
     return;
   }
   const [base, filtered] = pair;
@@ -971,6 +977,7 @@ function renderBeforeAfter() {
     base.task.task_id !== filtered.task.task_id
   ) {
     panel.hidden = true;
+    state.compare = null;
     return;
   }
   const depths = base.samples.map(row => row[0]);
@@ -989,42 +996,49 @@ function renderBeforeAfter() {
       )
     )
   );
-  const focus =
-    findingDepth() ??
-    base.metrics.max_error_depth_ft ??
-    base.task.depth_start_ft;
+  const focus = currentFinding()?.depth ?? base.task.depth_start_ft;
   panel.hidden = false;
-  window.InkwellCompare.render(mount, {
+  state.compare = window.InkwellCompare.render(mount, {
     depths,
     reference,
     track,
     scan,
     focusDepth: focus,
     span,
+    tolerance: state.report.tolerance_gapi,
+    benchmarkLabel: 'fixed ±12.5 GAPI benchmark',
     left: {
       label: 'Scan baseline',
       values: leftValues,
-      countText: `${base.metrics.delivered_samples.toLocaleString('en-US')} / ${base.metrics.samples.toLocaleString('en-US')} within tolerance`,
+      countText: `${base.metrics.delivered_samples.toLocaleString('en-US')} / ${base.metrics.samples.toLocaleString('en-US')} within ±12.5 GAPI`,
     },
     right: {
       label: 'Grid filtered',
       values: rightValues,
-      countText: `${filtered.metrics.delivered_samples.toLocaleString('en-US')} / ${filtered.metrics.samples.toLocaleString('en-US')} within tolerance`,
+      countText: `${filtered.metrics.delivered_samples.toLocaleString('en-US')} / ${filtered.metrics.samples.toLocaleString('en-US')} within ±12.5 GAPI`,
     },
   });
 }
 
-function findingDepth() {
-  if (!state.report) return null;
-  if (state.cursor !== null && state.report.samples[state.cursor]) {
-    return state.report.samples[state.cursor][0];
+function currentFinding() {
+  const report = state.report;
+  if (!report) return null;
+  if (state.cursor !== null && report.samples[state.cursor]) {
+    return {
+      depth: report.samples[state.cursor][0],
+      index: state.cursor,
+      band: report.windows[state.interval],
+    };
   }
-  const band = state.report.windows[state.interval];
-  if (band?.focus?.depth_ft != null) return band.focus.depth_ft;
-  return (
-    state.report.metrics.max_error_depth_ft ??
-    state.report.task.depth_start_ft
-  );
+  const band = report.windows[state.interval];
+  let depth = band?.focus?.depth_ft;
+  if (depth == null && band) depth = band.start;
+  if (depth == null) depth = report.task.depth_start_ft;
+  return { depth, index: nearestSample(depth), band };
+}
+
+function findingDepth() {
+  return currentFinding()?.depth ?? null;
 }
 
 async function saveReceipt() {
@@ -1064,9 +1078,8 @@ function findingLink() {
   };
   const params = new URLSearchParams();
   params.set('well', wellMap[report.task.task_id] || report.task.task_id);
-  if (state.cursor !== null && report.samples[state.cursor]) {
-    params.set('depth', String(report.samples[state.cursor][0]));
-  }
+  const finding = currentFinding();
+  if (finding) params.set('depth', String(finding.depth));
   if (report.candidate.case) params.set('case', report.candidate.case);
   else if (report.candidate.method === 'grid-filtered-v1') params.set('method', 'filtered');
   else if (report.candidate.method === 'rightmost-ink-v1') params.set('method', 'baseline');

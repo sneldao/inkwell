@@ -333,3 +333,6 @@ footer.colophon a { color: var(--accent); }
 .ba-controls input[type="range"] { flex: 1; accent-color: var(--accent); }
 .ba-toggle { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .ba-readout { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--ink-soft); }
+
+.beforeafter .ba-stage { cursor: ew-resize; touch-action: none; }
+.beforeafter .ba-note { margin: 0.25rem 0 0; font-size: 0.72rem; color: var(--ink-soft); }

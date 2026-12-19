@@ -49,7 +49,7 @@ matched-task, condition-controlled protocol below. The hosted CSV keeps the
 core protocol fields and adds hosted-only fields:
 
 ```csv
-submission_id,reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
+submission_id,attempt_id,reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
 ```
 
 ## Give the reviewer this task

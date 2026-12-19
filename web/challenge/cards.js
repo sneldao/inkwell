@@ -50,6 +50,16 @@
     return y + (lines.length - 1) * lineHeight;
   }
 
+  function fitText(ctx, text, maxWidth, basePx, weight = '', family = MONO) {
+    let size = basePx;
+    while (size > basePx * 0.65) {
+      ctx.font = `${weight} ${Math.round(size)}px ${family}`;
+      if (ctx.measureText(text).width <= maxWidth) break;
+      size -= 1;
+    }
+    ctx.font = `${weight} ${Math.round(size)}px ${family}`;
+  }
+
   function rounded(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -341,16 +351,34 @@
     ctx.fillText(leftValue, leftX, statY);
     ctx.fillText(rightValue, rightX, statY);
     ctx.fillStyle = C.soft;
-    ctx.font = `${Math.round(width * 0.017)}px ${MONO}`;
+    const labelBase = Math.round(width * 0.017);
+    const labelY = statY + width * 0.03;
+    const labelMax = width / 2 - pad * 1.4;
+    fitText(
+      ctx,
+      challenge ? 'COVERAGE · CANDIDATE A' : `${labelPrefix}COMPLETE`,
+      labelMax,
+      labelBase,
+      '',
+      MONO
+    );
     ctx.fillText(
       challenge ? 'COVERAGE · CANDIDATE A' : `${labelPrefix}COMPLETE`,
       leftX,
-      statY + width * 0.03
+      labelY
+    );
+    fitText(
+      ctx,
+      challenge ? 'COVERAGE · CANDIDATE B' : 'WITHIN TOLERANCE · OF ALL REQUESTED',
+      labelMax,
+      labelBase,
+      '',
+      MONO
     );
     ctx.fillText(
-      challenge ? 'COVERAGE · CANDIDATE B' : `${labelPrefix}WITHIN TOLERANCE · ALL REQUESTED`,
+      challenge ? 'COVERAGE · CANDIDATE B' : 'WITHIN TOLERANCE · OF ALL REQUESTED',
       rightX,
-      statY + width * 0.03
+      labelY
     );
 
     const barX = pad;
@@ -406,8 +434,9 @@
     ctx.fillStyle = C.amber;
     ctx.font = `${labelSize}px ${MONO}`;
     const takeaway = data.takeaway || `Only ${Number(data.within).toLocaleString('en-US')} within tolerance`;
-    drawLines(ctx, wrap(ctx, takeaway, width - pad * 2).slice(0, 1), barX, l2y, width * 0.03);
-    const ctaY = Math.min(l2y + height * 0.065, height * 0.8);
+    const takeawayLines = wrap(ctx, takeaway, width - pad * 2).slice(0, 2);
+    const takeawayBottom = drawLines(ctx, takeawayLines, barX, l2y, width * 0.023);
+    const ctaY = Math.min(takeawayBottom + height * 0.035, height * 0.8);
     ctx.fillStyle = C.paper;
     ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.034))}px ${SERIF}`;
     ctx.fillText('Would you have accepted this file?', pad, ctaY);

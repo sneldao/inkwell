@@ -697,3 +697,6 @@ button:focus-visible, a:focus-visible, label:focus-within {
 .beforeafter-sheet .ba-controls input[type="range"] { flex: 1; accent-color: var(--teal-accent); }
 .beforeafter-sheet .ba-toggle { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .beforeafter-sheet .ba-readout { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--ink-soft); }
+
+.beforeafter-sheet .ba-stage { cursor: ew-resize; touch-action: none; }
+.beforeafter-sheet .ba-note { margin: 0.25rem 0 0; font-size: 0.72rem; color: var(--ink-soft); }
