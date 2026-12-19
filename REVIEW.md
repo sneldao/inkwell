@@ -1,8 +1,36 @@
-# Reviewer pilot: can someone act on the report?
+# Reviewer study: can someone act on the report?
 
 **Protocol only. No participant results have been collected.** This checks
 whether a reviewer can reach a defensible decision, not whether they like
 the UI. Do not show participants the README, answer key or demo beforehand.
+
+## Hosted reviewer study
+
+A self-directed version runs at <https://inkwell.persidian.com/review/>:
+
+- Randomly assigns one of the two original windows and random A/B labels for the
+  two candidate files. Candidate LAS downloads are neutral copies (identical
+  values, method names stripped); the reference LAS and scan TIFF are also
+  available to download.
+- Provides a scan viewer with A/B/reference overlays, a depth slider and a
+  readout of reference, candidate A, candidate B and tolerance status.
+- A **Flag this reading** action captures the current depth, reference value,
+  candidate value and status automatically, replacing manual numeric entry.
+  The reviewer chooses a file, flags one discrepancy, may add an optional
+  explanation, and finishes.
+- The result view scores the choice and the flagged discrepancy, shows the
+  actual missing count for the chosen file, and offers CSV download/copy in the
+  field order below.
+- **Optional anonymous feedback:** a preview dialog lets the reviewer confirm
+  what will be sent and grant explicit quotation permission. No name or email
+  is collected. Responses post to `/api/review-feedback` and are stored in
+  Cloudflare D1 (`deploy/worker.js`, `deploy/schema.sql`) only if the reviewer
+  presses send. Without sending, the response stays in the browser.
+
+Hosted responses are self-directed and do not replace the matched-task,
+condition-controlled protocol below. Hosted records keep the same CSV fields;
+`missing_count` is auto-filled from the scoring data and `quote_permission` is
+stored separately in D1.
 
 ## Give the reviewer this task
 
@@ -40,6 +68,10 @@ before quoting feedback. Suggested fields:
 ```csv
 reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,depth_ft,reference_gapi,candidate_gapi,assistance,reason
 ```
+
+The hosted study records the same fields (`condition=hosted-inkwell`,
+`order=A=candidate_2,B=candidate_1` or similar) plus the quote-permission flag
+in D1.
 
 ## Score after the session
 

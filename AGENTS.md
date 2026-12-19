@@ -34,7 +34,7 @@ uv run --frozen uvicorn inkwell.app:app --host 127.0.0.1 --port 8000
 - `README.md` — project overview, quickstart, measured evidence, limits
 - `JUDGE.md` — key-free judge replay and additional-window check
 - `DEMO.md` — four-minute live walkthrough
-- `REVIEW.md` — reviewer pilot protocol (no participants yet)
+- `REVIEW.md` — reviewer study protocol (hosted study + matched-task protocol; no participant results yet)
 - `data/wvges/README.md` — data manifest and usage rules
 - `data/wvges/reviews/README.md` — recorded advisory reviews and replay commands
 - `data/wvges/check-protocol.md` — frozen protocol; do not edit
@@ -47,7 +47,7 @@ This Mac is disk constrained. Keep sample data targeted. Do not download bulk WV
 
 - Three visually checked, approximately calibrated public GR windows: 4700101200 (1,400–1,900 and 2,000–2,500 ft) and 4700100668 (100–600 ft). No independent holdout well. See `JUDGE.md` for the key-free replay and the frozen additional-window protocol.
 - Two scan-only demo methods and six synthetic controls. The UI and exported report share the scoring evidence. Nexus header and original/mirrored advisory reviews replay offline.
-- 2026-12-19: 85 tests passed in an ephemeral Daytona Linux sandbox, including the key-free exported-audit verifier (`scripts/verify_export.py`), the static build (`scripts/build_static.py`) and the hosted challenge/review data checks. Actual browser-downloaded exports (real candidate, synthetic gap, uploaded LAS) were verified against their LAS files on Daytona; altered evidence failed. Desktop and mobile checks also ran remotely. No permanent deployment is implied.
+- 2026-12-19: 85 tests passed in an ephemeral Daytona Linux sandbox, including the key-free exported-audit verifier (`scripts/verify_export.py`), the static build (`scripts/build_static.py`) and the hosted challenge/review data checks. Actual browser-downloaded exports (real candidate, synthetic gap, uploaded LAS) were verified against their LAS files on Daytona; altered evidence failed. Desktop and mobile checks also ran remotely. The hosted deployment is recorded below; no permanent production guarantee is implied.
 - Hosted static experience (precomputed public WVGES examples; no uploads or live model calls) deployed to Cloudflare Workers static assets: The Challenge at https://inkwell.persidian.com/ (also `/challenge/trace|coverage|gap/`), Audit Lab at https://inkwell.persidian.com/audit/ with deep links, and the reviewer study at https://inkwell.persidian.com/review/. Optional anonymous feedback is stored in D1 via `deploy/worker.js` (`deploy/schema.sql`, binding `FEEDBACK_DB` in `wrangler.jsonc`).
 
 ## Operating constraints

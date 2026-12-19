@@ -26,18 +26,20 @@ Three entry points share the same precomputed public evidence:
 
 - **The Challenge:** <https://inkwell.persidian.com/> — a 15–60 second, mobile-first front door with three interactive challenges: [trace test](https://inkwell.persidian.com/challenge/trace/), [completeness trap](https://inkwell.persidian.com/challenge/coverage/) and [missing-data paradox](https://inkwell.persidian.com/challenge/gap/). Each ends with a downloadable evidence card (1200 × 630, 1080 × 1350 or 1080 × 1920) and a link into the evidence.
 - **The Audit Lab:** <https://inkwell.persidian.com/audit/> — the full audit bench as a static replay, with deep links such as `/audit/?well=668&depth=351&method=baseline` or `/audit/?well=1200&depth=1884.5&method=filtered` (use `method=filtered`).
-- **The Reviewer Study:** <https://inkwell.persidian.com/review/> — the [reviewer protocol](REVIEW.md) workflow: randomized well and A/B assignment, one-click discrepancy flagging, comparison summary, and optional anonymous feedback (no name or email; explicit quotation permission; responses stored in Cloudflare D1 only if you press send). No answer or headline is shown before you begin.
+- **The Reviewer Study:** <https://inkwell.persidian.com/review/> — the [reviewer study protocol](REVIEW.md) workflow: randomized well and A/B assignment, one-click discrepancy flagging, comparison summary, and optional anonymous feedback (no name or email; explicit quotation permission; responses stored in Cloudflare D1 only if you press send). No answer or headline is shown before you begin.
 
 The hosted site runs deterministic scoring during the build and serves frozen JSON; it makes no live model calls and accepts no uploads. The full FastAPI application remains in this repository for upload scoring and live runs. Rebuild and deploy with `uv run --frozen python scripts/build_static.py --out dist` and `wrangler deploy` (`wrangler.jsonc` binds `dist/`, `deploy/worker.js` and the D1 schema in `deploy/schema.sql`).
 
-## Try the decision in a minute
+## Try the Audit Lab in a minute
+
+Open <https://inkwell.persidian.com/audit/> or the local app, then:
 
 1. Select **4700100668**, then **Scan baseline**. At 351 ft, turn off the colored overlays. Notice where the orange candidate had followed a printed rule.
 2. Select **Grid filtered**. Compare **Delivered** with **Coverage**. More returned numbers did not mean more usable readings.
 3. Open **Acceptance report**. Check where to inspect first, then print or save the return request. **Export JSON** preserves the selected audit, the two demo methods' summaries, interval evidence, source hashes and any recorded reviews.
 4. Keep **Grid filtered** and switch to **4700101200, 1,400–1,900 ft**. Scroll to the visual second opinion at 1,884.5 ft. Nexus favors the candidate even after the image is mirrored. Check the original paper and the reference before deciding what to do.
 
-[Key-free judge replay](JUDGE.md) · [Four-minute walkthrough](DEMO.md) · [Reviewer pilot protocol](REVIEW.md)
+[Key-free judge replay](JUDGE.md) · [Four-minute walkthrough](DEMO.md) · [Reviewer study protocol](REVIEW.md)
 
 ## Quickstart
 

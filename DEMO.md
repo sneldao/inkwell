@@ -4,7 +4,7 @@
 
 Inkwell helps subsurface data teams catch gaps, depth shifts and wrong readings in digitized well logs by checking LAS files against a reference and the original scan.
 
-[Project README](README.md) · [Key-free judge replay](JUDGE.md) · [Reviewer pilot protocol](REVIEW.md)
+[Project README](README.md) · [Key-free judge replay](JUDGE.md) · [Reviewer study protocol](REVIEW.md)
 
 Hosted: [The Challenge](https://inkwell.persidian.com/) · [Audit Lab](https://inkwell.persidian.com/audit/) · [Reviewer Study](https://inkwell.persidian.com/review/)
 
@@ -28,5 +28,5 @@ Use your own voice. Start on **4700100668 → Scan baseline**, with the cursor a
 
 - The gap test narrows 500 ft to one flagged 50 ft band. That is 10% of the footage for the first inspection, not a measured 90% time saving.
 - Three windows on two public wells need calibrated references. The additional interval was frozen before reference inspection; it is not an independent well.
-- The [two-band check](JUDGE.md) measures discrepancies in view, not time saved. Use the [reviewer pilot](REVIEW.md) before making workflow claims.
+- The [two-band check](JUDGE.md) measures discrepancies in view, not time saved. Use the [reviewer study](REVIEW.md) before making workflow claims.
 - The export verifier checks internal consistency, digest matching and optional candidate source data; it does not verify the reference LAS or scan calibration.
