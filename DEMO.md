@@ -131,7 +131,9 @@ Be precise and do not imply this was the only assistance:
 > hosted-experience work, which is disclosed in the repository.”
 
 Show `scripts/verify_export.py` and its tests or the disclosure in
-`docs/project.md`. Click **Export JSON** on the current audit. In a terminal with
+`docs/project.md`. Click **Export JSON** on the current audit. The browser saves
+a name like `inkwell-audit-wvges-4700101200-gr-grid-filtered.json`; rename it to
+`REPORT.json` or substitute the filename in the commands. In a terminal with
 large type, run:
 
 ```bash
