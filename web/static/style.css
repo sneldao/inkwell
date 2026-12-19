@@ -684,3 +684,16 @@ button:focus-visible, a:focus-visible, label:focus-within {
   color: var(--ink-soft);
 }
 .demo-banner strong { color: var(--teal); }
+
+.beforeafter-sheet { margin-top: 0.9rem; }
+.beforeafter-sheet .sheet-head h3 { margin: 0; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+.beforeafter-sheet .ba-head { display: flex; justify-content: space-between; gap: 0.8rem; font-size: 0.78rem; margin: 0.5rem 0 0.35rem; }
+.beforeafter-sheet .ba-label { display: flex; flex-direction: column; }
+.beforeafter-sheet .ba-label span { color: var(--ink-soft); font-family: var(--mono); font-size: 0.72rem; }
+.beforeafter-sheet .ba-right { text-align: right; }
+.beforeafter-sheet .ba-stage { border: 1px solid var(--rule); background: #fff; overflow: hidden; }
+.beforeafter-sheet .ba-stage svg { display: block; width: 100%; height: auto; }
+.beforeafter-sheet .ba-controls { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.5rem; font-size: 0.8rem; }
+.beforeafter-sheet .ba-controls input[type="range"] { flex: 1; accent-color: var(--teal-accent); }
+.beforeafter-sheet .ba-toggle { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.beforeafter-sheet .ba-readout { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--ink-soft); }

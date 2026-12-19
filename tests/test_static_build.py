@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 from pathlib import Path
@@ -33,6 +34,9 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     assert "trace-compare" in root
     assert "field-report" in root
     assert "gap-overview" in root
+    assert "beforeafter.js" in root
+    assert "/how/" in root
+    assert (out / "how" / "index.html").is_file()
     for mode in ("trace", "coverage", "gap"):
         page = (out / "challenge" / mode / "index.html").read_text(encoding="utf-8")
         assert f'data-challenge="{mode}"' in page
@@ -48,6 +52,8 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     audit = (out / "audit" / "index.html").read_text(encoding="utf-8")
     assert "static-demo.js" in audit
     assert "receipt.js" in audit
+    assert "beforeafter.js" in audit
+    assert "beforeafter-panel" in audit
     assert "demo-banner" in audit
     assert "Hosted Audit Lab" in audit
     assert (out / "static" / "receipt.js").is_file()
@@ -97,7 +103,22 @@ def test_challenge_data_matches_public_evidence(tmp_path: Path) -> None:
     assert trace["original"]["receipt"]["served_model"]
     assert "latency_ms" in trace["original"]["receipt"]
     assert "latency_ms" in trace["mirror"]["receipt"]
-    assert trace["prompt"]
+    prompt_file = (ROOT / "data" / "wvges" / "reviews" / "prompt.txt").read_text(
+        encoding="utf-8"
+    ).strip()
+    assert trace["prompt"] == prompt_file
+    tree = ast.parse((ROOT / "scripts" / "review_region.py").read_text(encoding="utf-8"))
+    recorded = next(
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "PROMPT"
+    )
+    assert prompt_file == recorded
+    assert abs(trace["markers"]["A"]["x"] - 0.3267) < 0.01
+    assert abs(trace["markers"]["B"]["x"] - 0.9267) < 0.01
+    assert trace["markers"]["A"]["y"] == 0.5
     assert len(trace["pairs"]) == 4
     for pair in trace["pairs"]:
         assert pair["original"]["image"].startswith("/challenge/img/")
@@ -120,6 +141,8 @@ def test_challenge_data_matches_public_evidence(tmp_path: Path) -> None:
         188,
     )
     assert len(coverage["samples"]["depths"]) == 2001
+    assert coverage["scan_url"].endswith("wvges-4700100668-gr.json")
+    assert coverage["track"]["scale_max"] == 250.0
 
     gap = data["gap"]
     assert gap["synthetic"] is True

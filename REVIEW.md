@@ -28,7 +28,7 @@ A self-directed version runs at <https://inkwell.persidian.com/review/>:
 - The result view scores the choice and flagged discrepancy, shows the actual
   missing count for the chosen file, and offers CSV download/copy. The missing
   count is marked as **derived** from the reference, not a reviewer-supplied
-  answer. Decision time is captured at submission before asynchronous work.
+  answer. Decision time, flag, answers and assistance selection are captured at submission before asynchronous work, and overlapping submissions are blocked.
   Hosted records use `record_type=hosted-walkthrough`; `completed` is true only
   when elapsed time is within the five-minute protocol limit.
 - **Optional anonymous feedback:** a preview dialog is generated from the exact
@@ -38,9 +38,9 @@ A self-directed version runs at <https://inkwell.persidian.com/review/>:
   `/api/review-feedback` and are stored in Cloudflare D1 (`deploy/worker.js`,
   `deploy/schema.sql`) only if the reviewer presses send. Without sending, the
   response stays in the browser.
-- **Safeguards:** submissions are idempotent by per-submission `submission_id`
-  (a new submission ID with changed consent or feedback is stored explicitly as
-  a new row), responses are retained for up to 180 days (daily scheduled
+- **Safeguards:** submissions are idempotent by per-submission `submission_id`, derived from the
+  exact payload signature (a retry with the same payload reuses its ID; changed
+  consent or feedback produces a new signature, a new ID and an explicit new row), responses are retained for up to 180 days (daily scheduled
   deletion), and rate limits apply (3 per reviewer ID per 10 minutes and 60
   globally per minute).
 

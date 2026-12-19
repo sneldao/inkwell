@@ -94,6 +94,10 @@
         <p id="band-detail" class="band-detail"></p>
         <div id="queue" aria-label="Review first" hidden></div>
       </section>
+      <section id="beforeafter-panel" class="sheet beforeafter-sheet" hidden aria-label="Before and after comparison">
+        <div class="sheet-head"><h3>Original extraction vs grid-filtered extraction</h3></div>
+        <div id="compare-mount"></div>
+      </section>
       <section id="triage" class="triage" hidden aria-label="Nexus visual second opinion"></section>
       </div>
 
@@ -131,6 +135,7 @@
       model review is advisory only.
     </footer>
 
+    <script src="/static/beforeafter.js"></script>
     <script src="/static/receipt.js"></script>
     <script src="/static/app.js"></script>
   </body>

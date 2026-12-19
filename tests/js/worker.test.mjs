@@ -4,17 +4,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = await readFile(path.join(root, 'deploy', 'worker.js'), 'utf8');
+const schema = await readFile(path.join(root, 'deploy', 'schema.sql'), 'utf8');
 const temp = await mkdtemp(path.join(tmpdir(), 'inkwell-worker-'));
 const modulePath = path.join(temp, 'worker.mjs');
 await writeFile(modulePath, source);
 const worker = (await import(modulePath)).default;
 
 class Statement {
-  constructor(db, sql) {
-    this.db = db;
+  constructor(database, sql) {
+    this.database = database;
     this.sql = sql;
     this.args = [];
   }
@@ -22,70 +24,37 @@ class Statement {
     this.args = args;
     return this;
   }
-  first() {
-    return this.db.first(this.sql, this.args);
+  async first() {
+    const row = this.database.db.prepare(this.sql).get(...this.args);
+    return row ?? null;
   }
-  run() {
-    return this.db.run(this.sql, this.args);
+  async run() {
+    const info = this.database.db.prepare(this.sql).run(...this.args);
+    return {
+      meta: {
+        last_row_id: Number(info.lastInsertRowid),
+        changes: Number(info.changes),
+      },
+    };
   }
 }
 
-class FakeD1 {
+class SqliteD1 {
   constructor() {
-    this.rows = [];
-    this.nextId = 1;
+    this.db = new DatabaseSync(':memory:');
+    this.db.exec(schema);
   }
   prepare(sql) {
     return new Statement(this, sql);
   }
-  async first(sql, args) {
-    if (sql.includes('WHERE submission_id = ?')) {
-      const row = this.rows.find(item => item.submission_id === args[0]);
-      return row ? { id: row.id, created_at: row.created_at } : null;
-    }
-    if (sql.includes('WHERE reviewer_id = ?')) {
-      const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-      return {
-        n: this.rows.filter(
-          row => row.reviewer_id === args[0] && row.created_at >= cutoff
-        ).length,
-      };
-    }
-    if (sql.includes('WHERE created_at >=')) {
-      const cutoff = new Date(Date.now() - 60 * 1000).toISOString();
-      return { n: this.rows.filter(row => row.created_at >= cutoff).length };
-    }
-    throw new Error(`Unhandled first query: ${sql}`);
-  }
-  async run(sql, args) {
-    if (sql.startsWith('INSERT INTO review_responses')) {
-      const columns = sql
-        .slice(sql.indexOf('(') + 1, sql.indexOf(')'))
-        .split(',')
-        .map(item => item.trim());
-      const valuesText = sql.slice(sql.lastIndexOf('(') + 1, sql.lastIndexOf(')'));
-      const tokens = valuesText.split(',').map(item => item.trim());
-      const row = { id: this.nextId++ };
-      let argIndex = 0;
-      columns.forEach((column, i) => {
-        row[column] = tokens[i] === '?' ? args[argIndex++] : Number(tokens[i]);
-      });
-      this.rows.push(row);
-      return { meta: { last_row_id: row.id } };
-    }
-    if (sql.startsWith('DELETE FROM review_responses WHERE created_at <')) {
-      const cutoff = new Date(Date.now() - 181 * 24 * 3600 * 1000).toISOString();
-      const before = this.rows.length;
-      this.rows = this.rows.filter(row => row.created_at >= cutoff);
-      return { meta: { changes: before - this.rows.length } };
-    }
-    throw new Error(`Unhandled run query: ${sql}`);
+  exec(sql) {
+    this.db.exec(sql);
   }
 }
 
 function env() {
   return {
-    FEEDBACK_DB: new FakeD1(),
+    FEEDBACK_DB: new SqliteD1(),
     ASSETS: { fetch: async () => new Response('asset') },
   };
 }
@@ -133,7 +102,9 @@ test('valid submission stores fields and is idempotent by submission_id', async 
   const first = await post(payload(), database);
   assert.equal(first.status, 201);
   assert.equal(first.data.id, 1);
-  const row = database.FEEDBACK_DB.rows[0];
+  const row = database.FEEDBACK_DB.db
+    .prepare('SELECT * FROM review_responses WHERE id = 1')
+    .get();
   assert.equal(row.evidence_sufficiency, 'yes-presented');
   assert.equal(row.prior_exposure, 'no');
   assert.equal(row.missing_count_derived, 1);
@@ -144,7 +115,10 @@ test('valid submission stores fields and is idempotent by submission_id', async 
   assert.equal(retry.status, 200);
   assert.equal(retry.data.duplicate, true);
   assert.equal(retry.data.id, 1);
-  assert.equal(database.FEEDBACK_DB.rows.length, 1);
+  const count = database.FEEDBACK_DB.db
+    .prepare('SELECT COUNT(*) AS n FROM review_responses')
+    .get().n;
+  assert.equal(count, 1);
 });
 
 test('changed consent or feedback with a new submission_id is stored explicitly', async () => {
@@ -161,11 +135,13 @@ test('changed consent or feedback with a new submission_id is stored explicitly'
     database
   );
   assert.equal(updated.status, 201);
-  assert.equal(database.FEEDBACK_DB.rows.length, 2);
-  const row = database.FEEDBACK_DB.rows[1];
-  assert.equal(row.quote_permission, 1);
-  assert.equal(row.evidence_sufficiency, 'yes-additional');
-  assert.equal(row.evidence_missing, 'Need calibration details');
+  const rows = database.FEEDBACK_DB.db
+    .prepare('SELECT * FROM review_responses ORDER BY id')
+    .all();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].quote_permission, 1);
+  assert.equal(rows[1].evidence_sufficiency, 'yes-additional');
+  assert.equal(rows[1].evidence_missing, 'Need calibration details');
 });
 
 test('abstention is accepted without fabricated measurements and validated', async () => {
@@ -184,8 +160,11 @@ test('abstention is accepted without fabricated measurements and validated', asy
     database
   );
   assert.equal(abstain.status, 201);
-  assert.equal(database.FEEDBACK_DB.rows[0].flagged_status, 'abstained');
-  assert.equal(database.FEEDBACK_DB.rows[0].flagged_depth_ft, null);
+  const row = database.FEEDBACK_DB.db
+    .prepare('SELECT * FROM review_responses WHERE reviewer_id = ?')
+    .get('web-abstain');
+  assert.equal(row.flagged_status, 'abstained');
+  assert.equal(row.flagged_depth_ft, null);
 
   const invalid = await post(
     payload({
@@ -210,11 +189,14 @@ test('missing evidence sufficiency and prior exposure are stored as null, not de
     database
   );
   assert.equal(result.status, 201);
-  assert.equal(database.FEEDBACK_DB.rows[0].evidence_sufficiency, null);
-  assert.equal(database.FEEDBACK_DB.rows[0].prior_exposure, null);
+  const row = database.FEEDBACK_DB.db
+    .prepare('SELECT * FROM review_responses WHERE reviewer_id = ?')
+    .get('web-null');
+  assert.equal(row.evidence_sufficiency, null);
+  assert.equal(row.prior_exposure, null);
 });
 
-test('per-reviewer rate limit applies and scheduled retention deletes old rows', async () => {
+test('per-reviewer rate limit applies', async () => {
   const database = env();
   for (let i = 0; i < 3; i++) {
     const result = await post(
@@ -232,13 +214,46 @@ test('per-reviewer rate limit applies and scheduled retention deletes old rows',
     database
   );
   assert.equal(blocked.status, 429);
+});
 
-  database.FEEDBACK_DB.rows.push({
-    id: 999,
-    created_at: '2020-01-01T00:00:00.000Z',
-    reviewer_id: 'old',
-    submission_id: 'old',
-  });
+test('scheduled retention uses SQLite 180-day cutoff on both sides', async () => {
+  const database = env();
+  const insert = database.FEEDBACK_DB.db.prepare(
+    `INSERT INTO review_responses (
+      created_at, reviewer_id, role, well, assignment, condition, choice,
+      submission_id
+    ) VALUES (?, ?, 'researcher', '4700100668', 'A=candidate_2', 'hosted-inkwell', 'A', ?)`
+  );
+  // 179 days old: inside retention.
+  insert.run(
+    database.FEEDBACK_DB.db
+      .prepare("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now','-179 days') AS t")
+      .get().t,
+    'keep',
+    'keep'
+  );
+  // 180 days + 1 hour old: just past the cutoff.
+  insert.run(
+    database.FEEDBACK_DB.db
+      .prepare(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now','-180 days','-1 hour') AS t"
+      )
+      .get().t,
+    'drop-edge',
+    'drop-edge'
+  );
+  // 181 days old: outside retention.
+  insert.run(
+    database.FEEDBACK_DB.db
+      .prepare("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now','-181 days') AS t")
+      .get().t,
+    'drop-old',
+    'drop-old'
+  );
   await worker.scheduled({}, database);
-  assert.equal(database.FEEDBACK_DB.rows.some(row => row.id === 999), false);
+  const remaining = database.FEEDBACK_DB.db
+    .prepare('SELECT reviewer_id FROM review_responses')
+    .all()
+    .map(row => row.reviewer_id);
+  assert.deepEqual(remaining, ['keep']);
 });

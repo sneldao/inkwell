@@ -20,7 +20,9 @@
       <nav aria-label="Primary">
         <a href="/" class="active">The Challenge</a>
         <a href="/audit/">Audit Lab ↗</a>
+        <a href="/how/">How it works</a>
         <a href="/review/">Reviewer Study</a>
+        <a href="https://github.com/sneldao/inkwell" rel="noopener">GitHub</a>
       </nav>
     </header>
 
@@ -76,7 +78,7 @@
           <summary>Inspect the evidence</summary>
           <div id="trace-evidence-body" class="evidence-body"></div>
         </details>
-        <details class="evidence teaching">
+        <details class="evidence teaching" hidden>
           <summary>Use this example in a class or workshop</summary>
           <div class="evidence-body">
             <p><strong>Discussion:</strong> Two readings disagree at 1,884.5 ft. What evidence would you need to decide which trace is the gamma-ray measurement?</p>
@@ -121,6 +123,7 @@
           <button type="button" disabled data-choice="uncertain">Not enough evidence</button>
         </div>
         <div id="coverage-reveal" hidden>
+          <div class="beforeafter" id="coverage-compare" hidden></div>
           <table class="data-table" id="coverage-accuracy">
             <thead><tr><th></th><th>Candidate A</th><th>Candidate B</th></tr></thead>
             <tbody></tbody>
@@ -143,7 +146,7 @@
           <summary>Inspect the evidence</summary>
           <div class="evidence-body" id="coverage-evidence-body"></div>
         </details>
-        <details class="evidence teaching">
+        <details class="evidence teaching" hidden>
           <summary>Use this example in a class or workshop</summary>
           <div class="evidence-body">
             <p><strong>Discussion:</strong> If a file is 98.4% complete but only 0.7% of requested readings are within tolerance, would you accept it? What else would you ask the supplier for?</p>
@@ -183,7 +186,7 @@
         </div>
         <div id="gap-reveal" hidden>
           <p class="message" id="gap-message"></p>
-          <p class="audit-link"><a id="gap-audit" href="/audit/">Inspect the flagged interval and export its evidence in the Audit Lab →</a></p>
+          <p class="audit-link" id="gap-audit-line" hidden><a id="gap-audit" href="/audit/">Inspect the flagged interval and export its evidence in the Audit Lab →</a></p>
           <p class="note">Synthetic control — clearly labeled. The candidate is a synthetic copy with an unknown interval removed; the score only describes paired readings that survived.</p>
           <div class="lens">
             <div class="gap-overview" id="gap-overview" aria-hidden="true"></div>
@@ -204,7 +207,7 @@
           <summary>Inspect the evidence</summary>
           <div class="evidence-body" id="gap-evidence-body"></div>
         </details>
-        <details class="evidence teaching">
+        <details class="evidence teaching" hidden>
           <summary>Use this example in a class or workshop</summary>
           <div class="evidence-body">
             <p><strong>Discussion:</strong> If average error is zero because the hardest readings were dropped, how good is the system? What would you check before accepting a score?</p>
@@ -215,7 +218,7 @@
           <h2>Share the missing-data paradox</h2>
           <div class="share-modes" role="group" aria-label="Share mode">
             <button type="button" class="mode-btn" data-mode="challenge" aria-pressed="true">Challenge a colleague</button>
-            <button type="button" class="mode-btn" data-mode="result" aria-pressed="false">My result</button>
+            <button type="button" class="mode-btn" data-mode="result" aria-pressed="false" hidden>My result</button>
           </div>
           <div class="card-preview" id="gap-preview" aria-live="polite"></div>
           <div class="share-controls">
@@ -241,6 +244,7 @@
       <a href="/review/">Help evaluate the reviewer workflow</a>.
     </footer>
 
+    <script src="/static/beforeafter.js"></script>
     <script src="/challenge/cards.js"></script>
     <script src="/challenge/challenge.js"></script>
   </body>

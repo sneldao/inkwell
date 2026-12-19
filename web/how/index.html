@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How Inkwell works — Persidian</title>
+    <meta
+      name="description"
+      content="A nearly complete digitized well log can be almost entirely outside tolerance. How Inkwell scores files, produces evidence, and uses Nexus as advisory review."
+    />
+    <link rel="stylesheet" href="/challenge/challenge.css" />
+    <style>
+      .how-main { max-width: 820px; }
+      .how-main section { margin: 2.2rem 0; }
+      .how-main h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); margin-bottom: 0.5rem; }
+      .how-main p { margin: 0.55rem 0; }
+      .how-main ul { padding-left: 1.2rem; }
+      .how-main li { margin: 0.35rem 0; }
+      .how-stat { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+      .how-stat div { background: var(--teal); color: var(--paper); padding: 0.8rem 1rem; border-left: 4px solid var(--amber); min-width: 150px; }
+      .how-stat strong { display: block; font-family: var(--serif); font-size: 1.7rem; }
+      .how-stat span { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mint); }
+      .how-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; }
+      .how-actions a { text-decoration: none; }
+      .how-main a { color: var(--accent); }
+      .how-note { background: var(--paper-2); border: 1px solid var(--rule); padding: 0.8rem 1rem; font-size: 0.88rem; }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/">PERSIDIAN <span>/</span> INKWELL</a>
+      <nav aria-label="Primary">
+        <a href="/">The Challenge</a>
+        <a href="/audit/">Audit Lab ↗</a>
+        <a href="/how/" class="active" aria-current="page">How it works</a>
+        <a href="/review/">Reviewer Study</a>
+        <a href="https://github.com/sneldao/inkwell" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="how-main">
+      <p class="kicker">Persidian / Inkwell · How it works</p>
+      <h1>A nearly complete well log can be almost entirely wrong.</h1>
+      <p class="lede">
+        On a public West Virginia scan, one demo digitizer returned readings at
+        98.40% of requested depths. Only 0.70% were within ±12.5 GAPI of the
+        published reference. Coverage alone would have accepted the wrong file.
+      </p>
+
+      <section>
+        <h2>1 · The problem</h2>
+        <p>
+          Paper well logs are scanned and traced automatically. A tracer can follow a
+          printed grid line, drop a hard interval, or shift in depth while still
+          returning a plausible-looking number at almost every depth. Averages hide
+          those failures: a file with many good readings and a large wrong region can
+          look healthy on mean error alone.
+        </p>
+        <p>
+          Inkwell asks a narrower, testable question: given a well with a known
+          digital reference, how many requested depths came back usable under a stated
+          tolerance, and where should a reviewer look first?
+        </p>
+        <div class="how-stat">
+          <div><strong>98.40%</strong><span>Coverage · 1,969 / 2,001</span></div>
+          <div><strong>0.70%</strong><span>Within tolerance · 14 / 2,001</span></div>
+          <div><strong>32</strong><span>Missing depths</span></div>
+        </div>
+        <p class="how-actions">
+          <a class="primary" href="/audit/?well=668&amp;depth=351&amp;method=baseline">Inspect the 351 ft finding →</a>
+          <a class="secondary" href="/">Try the Challenge →</a>
+        </p>
+      </section>
+
+      <section>
+        <h2>2 · The product</h2>
+        <p>
+          Inkwell is an audit bench for scanned well-log digitization. It aligns a
+          candidate LAS to the reference depth lattice and reports delivered,
+          missing and outside-tolerance positions, paired MAE/RMSE, a lag diagnostic
+          and per-50-ft interval evidence. The Audit Lab adds scan overlays, an
+          acceptance report, discrepancy receipts and deep links to the exact
+          disputed depth.
+        </p>
+        <ul>
+          <li>Three visually checked public gamma-ray windows on two WVGES wells, plus a frozen additional-window protocol.</li>
+          <li>Two deliberately simple demo methods and six labeled synthetic controls; the tracer is a demo subject, not the product.</li>
+          <li>Key-free replay: <code>scripts/check_review.py</code> and <code>scripts/verify_export.py</code> verify expected counts, recorded receipts and exported JSON evidence.</li>
+          <li>A deterministic score that never depends on a model response.</li>
+        </ul>
+        <p class="how-actions">
+          <a class="secondary" href="/audit/">Open the Audit Lab →</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell" rel="noopener">Repository</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/JUDGE.md" rel="noopener">Judge replay</a>
+        </p>
+      </section>
+
+      <section>
+        <h2>3 · Fireworks Nexus</h2>
+        <p>
+          Nexus investigates ambiguous visual evidence. At 1,884.5 ft two marked
+          traces disagree: the candidate reads 72.85 GAPI and the reference 252.80
+          GAPI, just beyond the printed 250 scale. Nexus was asked which marker sits
+          on a plausible continuous curve — not which matches the reference — and
+          chose the same physical feature in the original and synthetic-mirror crops.
+          That disagreement is kept as advisory evidence, with recorded receipts.
+        </p>
+        <p>
+          Nexus-connected coding assistance also built substantial parts of the
+          application and its verification infrastructure, including the key-free
+          export verifier, the static hosted experience and the reviewer study.
+          Runtime inference receipts are distinct from coding-agent work, and neither
+          is allowed to silently change the engineering score.
+        </p>
+        <p class="how-actions">
+          <a class="secondary" href="/challenge/trace/">See the Human · Model · Reference comparison →</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/tree/main/data/wvges/reviews" rel="noopener">Recorded reviews and receipts</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/data/wvges/check-protocol.md" rel="noopener">Additional-window protocol</a>
+        </p>
+        <p class="how-note">
+          Selected discrepancies, not a model-accuracy estimate. The hosted
+          experience replays precomputed public examples; it makes no live model calls
+          and accepts no uploads.
+        </p>
+      </section>
+
+      <section>
+        <h2>4 · Review and limits</h2>
+        <p>
+          The reviewer study asks whether a practitioner can act on the evidence:
+          randomized well and A/B labels, one-click discrepancy flagging, an honest
+          abstention path, and optional anonymous feedback with a preview before
+          sending. Limits are explicit: three public windows on two wells, approximate
+          registration, an example tolerance, no independent holdout well, and no
+          measured labor savings.
+        </p>
+        <p class="how-actions">
+          <a class="secondary" href="/review/">Open the Reviewer Study →</a>
+          <a class="link-btn" href="https://github.com/sneldao/inkwell/blob/main/REVIEW.md" rel="noopener">Reviewer protocol</a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      Scans and reference logs courtesy of the <strong>West Virginia Geological and
+      Economic Survey</strong>, reproduced with acknowledgement. Deterministic
+      metrics are the score; advisory model output never changes it.
+    </footer>
+  </body>
+</html>

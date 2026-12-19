@@ -15,7 +15,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import re
 import shutil
@@ -43,6 +42,7 @@ BANNER = (
     "<strong>Hosted Audit Lab</strong> — replays precomputed public WVGES "
     "examples. No uploads and no live model calls. The full application, including "
     'upload scoring, is in the repository. <a href="/">The Challenge</a> · '
+    '<a href="/how/">How it works</a> · '
     '<a href="/review/">Independent reviewer study</a></p>\n'
 )
 CHALLENGE_MODES = ("trace", "coverage", "gap")
@@ -179,16 +179,34 @@ def api_from_task_id(task_id: str) -> str:
 
 
 def visual_prompt() -> str:
-    source = (ROOT / "scripts" / "review_region.py").read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    for node in tree.body:
-        if (
-            isinstance(node, ast.Assign)
-            and isinstance(node.targets[0], ast.Name)
-            and node.targets[0].id == "PROMPT"
-        ):
-            return ast.literal_eval(node.value)
-    raise ValueError("Could not read the recorded visual prompt")
+    """Read the frozen visual question stored with the recorded reviews."""
+    return (DATA / "reviews" / "prompt.txt").read_text(encoding="utf-8").strip()
+
+
+def trace_markers(report: dict, depth: float) -> dict[str, dict[str, float]]:
+    """Normalized marker centers for the annotated crop (same geometry as review_region.py)."""
+    task = report["task"]
+    track = task["track"]
+    row = next(item for item in report["samples"] if item[0] == depth)
+    _, reference, candidate = row
+    anchors = track["depth_anchors"]
+    y = None
+    for (d0, y0), (d1, y1) in zip(anchors, anchors[1:], strict=False):
+        if depth <= d1:
+            y = y0 + (y1 - y0) * (depth - d0) / (d1 - d0)
+            break
+    if y is None:
+        y = anchors[-1][1]
+    left = track["x_left_px"] + track["x_drift_px"] * (y - anchors[0][1]) / (
+        anchors[-1][1] - anchors[0][1]
+    )
+    x0 = round(left) - 50
+    markers = {}
+    for label, value in zip(("A", "B"), sorted((reference, candidate)), strict=True):
+        fraction = (value - track["scale_min"]) / (track["scale_max"] - track["scale_min"])
+        x = round(left + fraction * (track["x_right_px"] - track["x_left_px"])) - x0
+        markers[label] = {"x": round(x / 600, 4), "y": 0.5}
+    return markers
 
 
 def neutral_candidate(raw: bytes, label: str) -> bytes:
@@ -248,6 +266,7 @@ def _challenge_data(
         "audit_link": "/audit/?well=1200&depth=1884.5&method=filtered",
         "prompt": visual_prompt(),
         "pairLabel": "4700101200 · Grid filtered",
+        "markers": trace_markers(trace_report, trace_depth),
     }
     challenge_img.mkdir(parents=True, exist_ok=True)
     for key in ("original", "mirror"):
@@ -357,7 +376,7 @@ def build(out: Path) -> dict:
     # Static application assets
     static_out = out / "static"
     static_out.mkdir()
-    for name in ("app.js", "style.css", "static-demo.js", "receipt.js"):
+    for name in ("app.js", "style.css", "static-demo.js", "receipt.js", "beforeafter.js"):
         shutil.copy2(WEB / name, static_out / name)
     for path in sorted(WEB.glob("*.las")):
         shutil.copy2(path, static_out / path.name)
@@ -380,6 +399,10 @@ def build(out: Path) -> dict:
         raise ValueError("Failed to inject the static demonstration shim")
     (out / "audit").mkdir()
     (out / "audit" / "index.html").write_text(index, encoding="utf-8")
+
+    # How it works (static editorial explanation)
+    (out / "how").mkdir()
+    shutil.copy2(ROOT / "web" / "how" / "index.html", out / "how" / "index.html")
 
     tasks_list = [
         task

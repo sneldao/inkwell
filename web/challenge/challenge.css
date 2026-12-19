@@ -283,8 +283,6 @@ footer.colophon a { color: var(--accent); }
 }
 .hotspot:hover, .hotspot:focus-visible { background: rgb(232 176 75 / 0.55); transform: scale(1.12); }
 .hotspot:hover span, .hotspot:focus-visible span { opacity: 1; }
-.hotspot-a { left: 37.5%; top: 53%; }
-.hotspot-b { left: 82.5%; top: 53%; }
 .hotspot:disabled { opacity: 0.4; cursor: wait; }
 .magnifier {
   position: absolute;
@@ -323,3 +321,15 @@ footer.colophon a { color: var(--accent); }
 .report-link { margin: 0 0 1rem; font-weight: 600; }
 .report-link a { color: var(--accent); }
 .field-report .share-block { margin-top: 1rem; }
+
+.beforeafter { border: 1px solid var(--rule); background: var(--paper-2); padding: 0.8rem; margin: 0.8rem 0 1.2rem; }
+.ba-head { display: flex; justify-content: space-between; gap: 0.8rem; font-size: 0.78rem; margin-bottom: 0.45rem; }
+.ba-label { display: flex; flex-direction: column; }
+.ba-label span { color: var(--ink-soft); font-family: var(--mono); font-size: 0.72rem; }
+.ba-right { text-align: right; }
+.ba-stage { border: 1px solid var(--rule); background: #fff; overflow: hidden; }
+.ba-stage svg { display: block; width: 100%; height: auto; }
+.ba-controls { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.5rem; font-size: 0.8rem; }
+.ba-controls input[type="range"] { flex: 1; accent-color: var(--accent); }
+.ba-toggle { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.ba-readout { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--ink-soft); }

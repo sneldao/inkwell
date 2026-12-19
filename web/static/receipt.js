@@ -82,17 +82,53 @@
     return { depth: z, reference, candidate, tolerance, status };
   }
 
-  function followUp(status) {
-    if (status === 'Missing candidate reading') {
-      return 'Request the missing reading at this depth and confirm whether the interval was left blank or lost during extraction.';
+  function isSynthetic(report) {
+    return Boolean(report.candidate.synthetic || report.candidate.case);
+  }
+
+  function isUploaded(report) {
+    return !report.candidate.method && !report.candidate.case && !isSynthetic(report);
+  }
+
+  function followUp(report, finding) {
+    const track = report.task.track;
+    const outside =
+      finding.reference !== null &&
+      finding.candidate !== null &&
+      Math.abs(finding.candidate - finding.reference) > finding.tolerance;
+    if (isSynthetic(report)) {
+      return 'Explain the deliberately introduced defect: this synthetic candidate was generated from the reference to test the audit. It is not a supplier failure.';
     }
-    if (status === 'Outside tolerance') {
-      return 'Check whether the extraction followed a printed grid line rather than the gamma-ray curve at this depth.';
+    if (finding.status === 'Missing candidate reading') {
+      return 'Confirm whether the reading was intentionally omitted or lost during extraction.';
     }
-    if (status === 'Within example tolerance') {
+    if (finding.status === 'Within example tolerance') {
       return 'Reading is within the example tolerance; no discrepancy to return at this depth.';
     }
+    if (
+      finding.reference !== null &&
+      (finding.reference < track.scale_min || finding.reference > track.scale_max)
+    ) {
+      return 'The reference is beyond the printed scale; check scale limits, curve identity and the source reference.';
+    }
+    if (outside && report.candidate.method === 'rightmost-ink-v1') {
+      return 'Check extraction against the printed grid and neighboring trace.';
+    }
+    const lag = report.metrics?.best_lag_depth;
+    if (outside && lag !== null && lag !== undefined && Math.abs(lag) >= 0.5) {
+      return 'A strong depth-lag diagnostic is present; investigate possible depth registration before amplitude correction.';
+    }
+    if (finding.status === 'Outside tolerance') {
+      return 'Compare the original scan, curve identity, calibration and digitized value before returning this reading.';
+    }
     return 'Check the reference value at this depth.';
+  }
+
+  function headingFor(report, finding) {
+    if (isSynthetic(report)) return 'SYNTHETIC CONTROL EVIDENCE';
+    if (isUploaded(report)) return 'LOCAL READING EVIDENCE';
+    if (finding.status === 'Within example tolerance') return 'READING EVIDENCE';
+    return 'DISCREPANCY RECEIPT';
   }
 
   function linkFor(report, depth) {
@@ -113,23 +149,37 @@
 
   function requestText(report, depth) {
     const finding = findingAt(report, depth);
+    const synthetic = isSynthetic(report);
+    const uploaded = isUploaded(report);
+    let heading = 'Supplier return request';
+    if (synthetic) heading = 'Synthetic control explanation';
+    else if (uploaded) heading = 'Local supplier return request (uploaded candidate — not a public finding)';
+    else if (finding.status === 'Within example tolerance') heading = 'Reading evidence note (within tolerance)';
     const lines = [
-      'Supplier return request',
+      heading,
       `Well API ${report.task.task_id.match(/(\d{10})/)?.[1] || report.task.task_id}`,
       `Depth: ${finding.depth.toFixed(2)} ft`,
-      `Reference: ${finding.reference === null ? '—' : finding.reference.toFixed(2)} GAPI`,
+      `Reference: ${finding.reference === null ? '—' : finding.reference.toFixed(2)} GAPI (published reference log)`,
       `Candidate: ${finding.candidate === null ? 'missing' : `${finding.candidate.toFixed(2)} GAPI`}`,
       finding.reference !== null && finding.candidate !== null
         ? `Difference: ${Math.abs(finding.candidate - finding.reference).toFixed(2)} GAPI`
         : '',
       `Example tolerance: ±${finding.tolerance.toFixed(2)} GAPI`,
       `Status: ${finding.status}`,
-      `Suggested follow-up: ${followUp(finding.status)}`,
+      `Suggested follow-up: ${followUp(report, finding)}`,
+      `Candidate provenance: ${
+        synthetic
+          ? 'synthetic control generated from the reference'
+          : uploaded
+            ? 'locally uploaded candidate'
+            : 'Inkwell demo method on a public fixture'
+      }`,
+      'Reference provenance: published digital reference log, West Virginia Geological and Economic Survey.',
+      'Note: this is an engineering discrepancy against an approximately registered reference, not a confirmed extraction error.',
       `Candidate SHA-256: ${report.candidate.sha256}`,
-      'Source: West Virginia Geological and Economic Survey (approximate scan registration).',
     ].filter(Boolean);
-    if (!(report.candidate.method || report.candidate.case)) {
-      lines.push('Local uploaded candidate: not a public finding. Do not share proprietary measurements.');
+    if (uploaded) {
+      lines.push('Do not share proprietary measurements; this receipt is local evidence only.');
     }
     return lines.join('\n');
   }
@@ -152,7 +202,7 @@
     ctx.fillText('Persidian  /  Inkwell', 78, 50);
     ctx.font = `18px ${MONO}`;
     ctx.textAlign = 'right';
-    ctx.fillText('DISCREPANCY RECEIPT', width - 60, 48);
+    ctx.fillText(headingFor(report, findingAt(report, depth)), width - 60, 48);
     ctx.textAlign = 'left';
     ctx.strokeStyle = RULE;
     ctx.beginPath();
@@ -170,11 +220,29 @@
     ctx.font = `700 30px ${MONO}`;
     ctx.fillText(`${finding.depth.toFixed(2)} FT`, width - 60, 126);
     ctx.textAlign = 'left';
-    if (!replayable) {
+    const synthetic = isSynthetic(report);
+    const uploaded = isUploaded(report);
+    if (synthetic) {
+      ctx.fillStyle = AMBER;
+      ctx.font = `700 16px ${SANS}`;
+      ctx.fillText(
+        'Synthetic control · generated from the reference with a deliberate defect · not a supplier failure',
+        60,
+        154
+      );
+    } else if (uploaded) {
       ctx.fillStyle = '#a3362a';
       ctx.font = `700 16px ${SANS}`;
       ctx.fillText(
         'Uploaded candidate · local evidence only · not a public finding',
+        60,
+        154
+      );
+    } else {
+      ctx.fillStyle = SOFT;
+      ctx.font = `16px ${SANS}`;
+      ctx.fillText(
+        'Inkwell demo candidate (public fixture) · published reference log (WVGES)',
         60,
         154
       );
@@ -212,10 +280,37 @@
       );
       const mark = (value, color, label) => {
         if (value === null) return;
-        const [px, py] = point(finding.depth, value, track, scan);
-        const x = imgX + px * scale;
+        const track2 = report.task.track;
+        const offScale = value < track2.scale_min || value > track2.scale_max;
+        const plotted = offScale
+          ? value > track2.scale_max
+            ? track2.scale_max
+            : track2.scale_min
+          : value;
+        const [px, py] = point(finding.depth, plotted, track, scan);
+        let x = imgX + px * scale;
         const y = imgY + (py - cropTop) * scale;
         if (y < imgY || y > imgY + imgH) return;
+        if (offScale) {
+          x = Math.max(imgX + 16, Math.min(imgX + imgW - 16, x));
+          const direction = value > track2.scale_max ? 1 : -1;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 9 * direction, y - 10);
+          ctx.lineTo(x - 9 * direction, y + 10);
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.font = `700 14px ${SANS}`;
+          ctx.textAlign = direction > 0 ? 'right' : 'left';
+          ctx.fillText(
+            `${label}: ${value.toFixed(2)} · beyond printed scale`,
+            direction > 0 ? x - 14 : x + 14,
+            y - 16
+          );
+          ctx.textAlign = 'left';
+          return;
+        }
         ctx.beginPath();
         ctx.arc(x, y, 11, 0, Math.PI * 2);
         ctx.strokeStyle = color;
@@ -276,7 +371,7 @@
     ctx.fillText('SUGGESTED FOLLOW-UP', 60, metaY + 104);
     ctx.fillStyle = INK;
     ctx.font = `19px ${SERIF}`;
-    const lines = wrap(ctx, followUp(finding.status), width - 120);
+    const lines = wrap(ctx, followUp(report, finding), width - 120);
     lines.slice(0, 2).forEach((line, i) => ctx.fillText(line, 60, metaY + 132 + i * 26));
 
     ctx.fillStyle = SOFT;
@@ -288,14 +383,13 @@
       height - 84
     );
     ctx.fillStyle = replayable ? ACCENT : '#a3362a';
-    ctx.font = `700 16px ${MONO}`;
-    ctx.fillText(
-      replayable
-        ? `Inspect this exact finding: ${linkFor(report, finding.depth)}`
-        : 'Local uploaded candidate · use Export JSON for local evidence',
-      60,
-      height - 52
-    );
+    ctx.font = `700 14px ${MONO}`;
+    const linkText = replayable
+      ? `Inspect this exact finding: ${linkFor(report, finding.depth)}`
+      : 'Local uploaded candidate · use Export JSON for local evidence';
+    wrap(ctx, linkText, width - 120)
+      .slice(0, 2)
+      .forEach((line, i) => ctx.fillText(line, 60, height - 62 + i * 18));
     return canvas;
   }
 

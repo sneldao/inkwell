@@ -10,6 +10,7 @@ const ORDER = ['trace', 'coverage', 'gap'];
 const state = {
   data: null,
   gapScan: null,
+  coverageScan: null,
   traceChoice: null,
   mirrorChoice: null,
   coverageChoice: null,
@@ -240,8 +241,8 @@ function renderCompare() {
   body.appendChild(question);
   const receiptTable = document.createElement('table');
   const receiptRows = [
-    ['Served model', 'original', trace.original.receipt],
-    ['Served model', 'mirror', trace.mirror.receipt],
+    ['Served model', 'original', trace.original.receipt.served_model || 'not reported'],
+    ['Served model', 'mirror', trace.mirror.receipt.served_model || 'not reported'],
     ['Latency', 'original', trace.original.receipt.latency_ms != null ? `${Math.round(trace.original.receipt.latency_ms)} ms` : 'not reported'],
     ['Latency', 'mirror', trace.mirror.receipt.latency_ms != null ? `${Math.round(trace.mirror.receipt.latency_ms)} ms` : 'not reported'],
     ['Tokens (prompt / completion / total)', 'original', `${trace.original.receipt.prompt_tokens ?? '—'} / ${trace.original.receipt.completion_tokens ?? '—'} / ${trace.original.receipt.total_tokens ?? '—'}`],
@@ -310,6 +311,14 @@ function setupTrace() {
   $('#trace-depth').textContent = trace.depth_ft.toFixed(1);
   $('#trace-image').src = trace.original.image;
   $('#mirror-image').src = trace.mirror.image;
+  if (trace.markers) {
+    document.querySelectorAll('#trace-figure .hotspot').forEach(button => {
+      const marker = trace.markers[button.dataset.choice];
+      if (!marker) return;
+      button.style.left = `${marker.x * 100}%`;
+      button.style.top = `${marker.y * 100}%`;
+    });
+  }
 
   const evidence = $('#trace-evidence-body');
   evidence.replaceChildren();
@@ -414,6 +423,7 @@ function setupTrace() {
     reveal.append(row, msg, detail, audit, mirrorButton);
     reveal.hidden = false;
     $('#trace-evidence').hidden = false;
+    $('#trace .teaching').hidden = false;
     $('#trace-share').hidden = false;
     share.update();
     saveProgress({ trace: { choice, mirrorChoice: state.mirrorChoice } });
@@ -525,6 +535,18 @@ function coverageCardData() {
   const coverage = state.data.coverage;
   const tolerance = Number($('#tolerance').value);
   const stats = coverageStats(tolerance);
+  const requested = coverage.candidates.A.requested;
+  const compareA = (100 * stats.A.within) / requested;
+  const compareB = (100 * stats.B.within) / requested;
+  const base = {
+    coverageA: coverage.candidates.A.coverage_pct,
+    coverageB: coverage.candidates.B.coverage_pct,
+    compareA,
+    compareB,
+    requested,
+    tolerance,
+    exploratory: tolerance !== 12.5,
+  };
   const selected =
     state.coverageChoice === 'A' || state.coverageChoice === 'B'
       ? state.coverageChoice
@@ -532,30 +554,28 @@ function coverageCardData() {
   if (!selected) {
     const a = coverage.candidates.A;
     return {
-      candidateLabel: 'General benchmark comparison',
+      ...base,
+      candidateLabel: 'Illustrative · Candidate A',
       coveragePct: a.coverage_pct,
-      withinPct: (100 * stats.A.within) / a.requested,
+      withinPct: compareA,
       returned: a.returned,
       within: stats.A.within,
-      tolerance,
-      exploratory: tolerance !== 12.5,
-      takeaway: 'Neither file was accepted on coverage alone.',
+      takeaway: 'Neither file accepted on coverage alone; Candidate A shown as an example.',
     };
   }
   const entry = coverage.candidates[selected];
   const stat = stats[selected];
   return {
+    ...base,
     candidateLabel: `Candidate ${selected}`,
     coveragePct: entry.coverage_pct,
     withinPct: (100 * stat.within) / entry.requested,
     returned: entry.returned,
     within: stat.within,
-    tolerance,
-    exploratory: tolerance !== 12.5,
     takeaway:
       selected === 'A'
-        ? `Only ${fmtInt(stat.within)} of ${fmtInt(entry.returned)} returned readings within tolerance.`
-        : `Missing ${fmtInt(entry.missing)} requested depths despite ${entry.coverage_pct.toFixed(2)}% coverage.`,
+        ? `Only ${fmtInt(stat.within)} of ${fmtInt(entry.returned)} returned readings within tolerance (of ${fmtInt(requested)} requested).`
+        : `Missing ${fmtInt(entry.missing)} requested depths despite ${entry.coverage_pct.toFixed(2)}% coverage (${fmtInt(stat.within)} of ${fmtInt(requested)} requested within tolerance).`,
   };
 }
 
@@ -659,6 +679,43 @@ function setupCoverage() {
   link.appendChild(a);
   evidence.appendChild(link);
 
+  const renderCoverageCompare = async () => {
+    const box = $('#coverage-compare');
+    if (!box || !window.InkwellCompare) return;
+    if (!state.coverageScan) {
+      try {
+        const res = await fetch(coverage.scan_url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        state.coverageScan = await res.json();
+      } catch {
+        box.hidden = false;
+        box.textContent = 'Before/after comparison scan is unavailable.';
+        return;
+      }
+    }
+    const samples = coverage.samples;
+    box.hidden = false;
+    const span = 50;
+    window.InkwellCompare.render(box, {
+      depths: samples.depths,
+      reference: samples.reference,
+      left: {
+        label: 'Scan baseline',
+        values: samples.A,
+        countText: `${fmtInt(A.delivered)} / ${fmtInt(A.requested)} within tolerance`,
+      },
+      right: {
+        label: 'Grid filtered',
+        values: samples.B,
+        countText: `${fmtInt(B.delivered)} / ${fmtInt(B.requested)} within tolerance`,
+      },
+      track: coverage.track,
+      scan: state.coverageScan,
+      focusDepth: 351,
+      span,
+    });
+  };
+
   const share = setupShare(
     'coverage',
     'coverage',
@@ -683,8 +740,10 @@ function setupCoverage() {
     $('#coverage-message').textContent = messages[state.coverageChoice];
     $('#coverage-reveal').hidden = false;
     $('#coverage-evidence').hidden = false;
+    $('#coverage .teaching').hidden = false;
     $('#coverage-share').hidden = false;
     renderTolerance();
+    renderCoverageCompare();
     share.update();
     saveProgress({
       coverage: {
@@ -891,6 +950,11 @@ function setupGap() {
       found.appendChild(note);
     }
     $('#gap-evidence').hidden = false;
+    $('#gap .teaching').hidden = false;
+    const auditLine = $('#gap-audit-line');
+    if (auditLine) auditLine.hidden = false;
+    const resultMode = document.querySelector('#gap-share .mode-btn[data-mode="result"]');
+    if (resultMode) resultMode.hidden = false;
     saveProgress({
       gap: { choice: state.gapChoice, located: !guided, guided },
     });
@@ -936,9 +1000,9 @@ function setupGap() {
       depthStop: gap.depth_stop_ft,
     }),
     mode =>
-      mode === 'challenge'
-        ? 'Zero average error. Perfect correlation. Would you accept this digitization? A synthetic control.'
-        : 'I inspected a synthetic control: zero paired error still hid a 25 ft omission. Clearly labeled synthetic.'
+      mode === 'result' && state.gapFound
+        ? 'I inspected a synthetic control: zero paired error still hid a 25 ft omission. Clearly labeled synthetic.'
+        : 'Zero average error. Perfect correlation. Would you accept this digitization? A synthetic control.'
   );
 
   $('#gap-choices').addEventListener('click', async ev => {
@@ -993,11 +1057,14 @@ function reportData() {
     traceLine += ` Mirrored view: I chose ${mirrorChoice === 'uncertain' ? "can't tell" : mirrorChoice}; Nexus chose ${trace.mirror.selection}.`;
   }
   const coverageChoice = progress.coverage?.choice || 'uncertain';
+  const coverage = state.data.coverage;
+  const a = coverage.candidates.A;
+  const b = coverage.candidates.B;
   const coverageLine =
     coverageChoice === 'A'
-      ? 'I investigated the more complete file. Only 14 of 2,001 readings met tolerance.'
+      ? `I investigated the more complete file. Only ${fmtInt(a.delivered)} of ${fmtInt(a.requested)} readings met tolerance.`
       : coverageChoice === 'B'
-        ? 'I investigated the more accurate file. 188 requested depths were still missing.'
+        ? `I investigated the more accurate file. ${fmtInt(b.missing)} requested depths were still missing.`
         : 'I did not accept either file on coverage alone.';
   const gapProgress = progress.gap || {};
   let gapLine;
@@ -1008,13 +1075,25 @@ function reportData() {
   } else {
     gapLine = 'A 25 ft omission was hidden behind zero paired error.';
   }
+  const selectedCoverage =
+    coverageChoice === 'A'
+      ? { abstain: false, coveragePct: a.coverage_pct, withinPct: a.within_pct }
+      : coverageChoice === 'B'
+        ? { abstain: false, coveragePct: b.coverage_pct, withinPct: b.within_pct }
+        : {
+            abstain: true,
+            aCoverage: a.coverage_pct,
+            aWithin: a.within_pct,
+            bCoverage: b.coverage_pct,
+            bWithin: b.within_pct,
+          };
   return {
     traceLine,
     coverageLine,
     gapLine,
     traceImage: trace.original.image,
-    coveragePct: state.data.coverage.candidates.A.coverage_pct,
-    withinPct: state.data.coverage.candidates.A.within_pct,
+    markers: trace.markers,
+    coverage: selectedCoverage,
     gapStart: state.data.gap.gap_start_ft,
     gapStop: state.data.gap.gap_stop_ft,
     depthStart: state.data.gap.depth_start_ft,

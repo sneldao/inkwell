@@ -384,11 +384,13 @@ function selectInterval(i) {
   state.interval = i;
   state.cursor = null;
   state.aligned = false;
+  updateEvidenceActions();
   clearReadout();
   renderIntervals();
   renderInspector();
   renderPlot();
   renderBandDetail();
+  renderBeforeAfter();
   if (w.focus) setCursor(nearestSample(w.focus.depth_ft));
 }
 
@@ -881,6 +883,7 @@ function renderAll() {
   renderBandDetail();
   renderQueue();
   renderTriage();
+  renderBeforeAfter();
   $('#provenance').textContent =
     `${report.task.provenance.attribution}. ${report.task.notes}`;
   $('#export').disabled = false;
@@ -949,11 +952,75 @@ function updateEvidenceActions() {
     'Copy a permalink to this well, method/case and original depth.';
 }
 
+function renderBeforeAfter() {
+  const panel = $('#beforeafter-panel');
+  const mount = $('#compare-mount');
+  if (!panel || !mount || !window.InkwellCompare) return;
+  if (
+    !state.report?.candidate?.method ||
+    !Array.isArray(pair) ||
+    pair.length < 2
+  ) {
+    panel.hidden = true;
+    return;
+  }
+  const [base, filtered] = pair;
+  if (
+    !base?.candidate?.method ||
+    !filtered?.candidate?.method ||
+    base.task.task_id !== filtered.task.task_id
+  ) {
+    panel.hidden = true;
+    return;
+  }
+  const depths = base.samples.map(row => row[0]);
+  const reference = base.samples.map(row => row[1]);
+  const leftValues = base.samples.map(row => row[2]);
+  const rightValues = filtered.samples.map(row => row[2]);
+  const track = base.task.track;
+  const scan = base.scan;
+  const span = Math.max(
+    50,
+    Math.min(
+      100,
+      Math.round(
+        (420 * (base.task.depth_stop_ft - base.task.depth_start_ft)) /
+          (track.depth_anchors.at(-1)[1] - track.depth_anchors[0][1])
+      )
+    )
+  );
+  const focus =
+    findingDepth() ??
+    base.metrics.max_error_depth_ft ??
+    base.task.depth_start_ft;
+  panel.hidden = false;
+  window.InkwellCompare.render(mount, {
+    depths,
+    reference,
+    track,
+    scan,
+    focusDepth: focus,
+    span,
+    left: {
+      label: 'Scan baseline',
+      values: leftValues,
+      countText: `${base.metrics.delivered_samples.toLocaleString('en-US')} / ${base.metrics.samples.toLocaleString('en-US')} within tolerance`,
+    },
+    right: {
+      label: 'Grid filtered',
+      values: rightValues,
+      countText: `${filtered.metrics.delivered_samples.toLocaleString('en-US')} / ${filtered.metrics.samples.toLocaleString('en-US')} within tolerance`,
+    },
+  });
+}
+
 function findingDepth() {
   if (!state.report) return null;
   if (state.cursor !== null && state.report.samples[state.cursor]) {
     return state.report.samples[state.cursor][0];
   }
+  const band = state.report.windows[state.interval];
+  if (band?.focus?.depth_ft != null) return band.focus.depth_ft;
   return (
     state.report.metrics.max_error_depth_ft ??
     state.report.task.depth_start_ft
@@ -1031,6 +1098,7 @@ function inspectWorst() {
   const z = metrics.max_error_depth_ft;
   if (z == null) return;
   state.aligned = false;
+  updateEvidenceActions();
   state.interval = Math.max(0, windows.findLastIndex(w => w.start <= z));
   state.cursor = null;
   renderIntervals();
@@ -1080,6 +1148,7 @@ function focusDepth(depth) {
     Math.min(report.task.depth_stop_ft, depth)
   );
   state.aligned = false;
+  updateEvidenceActions();
   state.interval = Math.max(
     0,
     report.windows.findLastIndex(w => w.start <= z)

@@ -21,6 +21,8 @@ const state = {
   flag: null,
   record: null,
   csv: '',
+  submitting: false,
+  sendIds: new Map(),
   show: { scan: true, a: true, b: true, ref: true },
 };
 
@@ -418,11 +420,15 @@ function flagReading() {
 
 async function submitReview(ev) {
   ev.preventDefault();
+  if (state.submitting) return;
   const submittedAt = Date.now();
   const errorBox = $('#form-error');
   const form = $('#response-form');
+  const submitButton = form.querySelector('button[type=submit]');
   const choice = form.querySelector('input[name="choice"]:checked')?.value;
   const fail = message => {
+    state.submitting = false;
+    if (submitButton) submitButton.disabled = false;
     errorBox.textContent = message;
     errorBox.hidden = false;
   };
@@ -438,7 +444,8 @@ async function submitReview(ev) {
   if (!priorExposure) return fail('Answer the prior-exposure question before finishing.');
   if (!sufficiency) return fail('Answer the evidence-sufficiency question before finishing.');
   errorBox.hidden = true;
-  const assistanceNote = $('#assistance-note')?.value?.trim() || '';
+  const assistanceNote = $('#assistance-note').value.trim();
+  const assistanceChoice = $('#assistance').value;
   const reason = $('#reason').value.trim();
   const evidenceMissing = $('#evidence-missing').value.trim();
   const elapsed = Math.round((submittedAt - state.startedAt) / 1000);
@@ -450,17 +457,22 @@ async function submitReview(ev) {
     flag: flagSnapshot,
     priorExposure,
     sufficiency,
+    assistanceChoice,
     assistanceNote,
     reason,
     evidenceMissing,
     submissionId: `${state.reviewerId}-${submittedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
   };
+  state.submitting = true;
+  if (submitButton) submitButton.disabled = true;
   let answer;
   try {
     answer = await loadAnswer();
   } catch (err) {
     return fail(String(err.message || err));
   }
+  state.submitting = false;
+  if (submitButton) submitButton.disabled = false;
   const key = answer.wells[well.key];
   const chosenAnswer = frozen.chosenKey ? key[frozen.chosenKey] : null;
   const record = {
@@ -479,7 +491,7 @@ async function submitReview(ev) {
     reference_gapi: frozen.flag ? frozen.flag.reference_gapi : null,
     candidate_gapi: frozen.flag ? frozen.flag.candidate_gapi : null,
     assistance:
-      $('#assistance').value === 'yes'
+      frozen.assistanceChoice === 'yes'
         ? `yes${frozen.assistanceNote ? `: ${frozen.assistanceNote}` : ''}`
         : 'none',
     reason: frozen.reason,
@@ -568,8 +580,7 @@ async function submitReview(ev) {
 
 function buildPayload(quotePermission) {
   const record = state.record;
-  return {
-    submission_id: record.submission_id,
+  const base = {
     reviewer_id: record.reviewer_id,
     role: record.role,
     well: record.well,
@@ -592,6 +603,14 @@ function buildPayload(quotePermission) {
     quote_permission: Boolean(quotePermission),
     elapsed_seconds: record.elapsed_seconds,
   };
+  const signature = JSON.stringify(base);
+  if (!state.sendIds.has(signature)) {
+    state.sendIds.set(
+      signature,
+      `${record.reviewer_id}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    );
+  }
+  return { submission_id: state.sendIds.get(signature), ...base };
 }
 
 function renderSendPreview() {
@@ -644,6 +663,8 @@ async function confirmSend() {
   if (!state.record) return;
   const status = $('#send-status');
   const payload = buildPayload($('#quote-permission').checked);
+  state.record.submission_id = payload.submission_id;
+  state.csv = buildCsv(state.record);
   status.textContent = 'Sending…';
   $('#confirm-send').disabled = true;
   try {
