@@ -85,7 +85,7 @@ The scans and reference logs are small public samples courtesy of the **West Vir
 
 ## Build process and AI assistance
 
-This build-week project used disclosed AI coding assistance. Devin assisted with the scoring code, scan calibration, interface, tests, evaluation and documentation. A Nexus-connected Pi agent built the key-free export verifier and related tests. Recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage. See [Project structure and integrity](docs/project.md) for the full disclosure, design lineage and prior-art position.
+This build-week project used disclosed AI coding assistance. Devin assisted with the scoring code, scan calibration, interface, tests, evaluation and documentation. A Nexus-connected Pi agent built the key-free export verifier and related tests, and also contributed the hosted static experience, evidence cards, receipts, reviewer feedback worker and later stabilization work. Recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage. See [Project structure and integrity](docs/project.md) for the full disclosure, design lineage and prior-art position.
 
 ## License
 

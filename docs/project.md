@@ -36,7 +36,7 @@
 This build-week project was developed with AI coding assistance, disclosed here.
 
 - **Devin** assisted with the scoring code, scan calibration, web interface, tests, evaluation and documentation during the buildathon.
-- **Nexus-connected Pi agent** (`pi`, provider Fireworks, Nexus Auto with `nexus auto --providers fireworks`) worked on the repository on 2026-12-19. It built the key-free exported-audit verifier `scripts/verify_export.py` and its pytest suite, consolidated the documentation, and added the depth-lattice, derived-metric, comparison-summary and source-data (`--verify-las`) checks. The contribution is visible in the repository history and tests.
+- **Nexus-connected Pi agent** (`pi`, provider Fireworks, Nexus Auto with `nexus auto --providers fireworks`) worked on the repository on 2026-12-19 across the committed history. One concrete contribution is the key-free exported-audit verifier `scripts/verify_export.py` and its pytest suite, including depth-lattice, derived-metric, comparison-summary and source-data (`--verify-las`) checks. It also contributed the static hosted experience (Challenge, Audit Lab, reviewer study, How it works), browser-native evidence cards and field report, before/after comparison, evidence receipts, the optional reviewer-feedback worker/D1 migrations, and later application stabilization and verification work. The contribution is visible in the repository history and tests; the verifier was not the only Nexus-connected coding work.
 - The recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage. Runtime receipts alone are not evidence of coding-agent use, and the deterministic score is independent of all model responses.
 
 ## Design lineage
