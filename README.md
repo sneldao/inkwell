@@ -23,6 +23,14 @@ The [USGS guide to log scanners](https://www.usgs.gov/programs/national-geologic
 
 The hosted site serves frozen public examples. It makes no live model calls and accepts no file uploads.
 
+![The Inkwell Challenge trace test at 1,884.5 ft with two marked traces and the question Which trace would you trust?](docs/screenshots/challenge-trace.png)
+
+*The hosted Challenge turns the real scan into the interface: follow the ink, compare your choice with Nexus and the reference, then inspect the evidence.*
+
+![Before/after comparison at 351 ft showing Scan baseline 227.00 GAPI outside tolerance and Grid filtered 24.00 GAPI within tolerance against the same scan](docs/screenshots/before-after.png)
+
+*Audit Lab at 351 ft: both candidate readings stay visible while the divider reveals the surrounding extraction paths, with the fixed ±12.5 GAPI benchmark counts.*
+
 ## What Inkwell measures
 
 - **Delivered readings** within a stated tolerance across every requested reference depth, so missing readings cannot hide behind good averages.

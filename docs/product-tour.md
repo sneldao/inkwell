@@ -48,6 +48,14 @@ No answer or headline is shown before the review begins.
 
 ## Evidence captures
 
+![The Inkwell Challenge trace test at 1,884.5 ft with two marked traces](screenshots/challenge-trace.png)
+
+*The hosted Challenge makes the real scan the interface and keeps both markers and evidence layers inspectable.*
+
+![Before/after comparison at 351 ft showing Scan baseline and Grid filtered readings against the same scan](screenshots/before-after.png)
+
+*Audit Lab before/after comparison at 351 ft: both focus markers and the reference remain visible while the divider clips the surrounding paths.*
+
 ![Printable digitization acceptance report summarizing delivered, missing and outside-tolerance counts plus a depth to inspect](screenshots/acceptance-report.png)
 
 *The printable acceptance report turns the audit into a return request: counts, the most flagged bands, a depth to inspect and the candidate digest.*

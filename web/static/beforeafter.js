@@ -185,27 +185,29 @@
       crosshair.setAttribute('y1', String(y));
       crosshair.setAttribute('y2', String(y));
       markerGroup.replaceChildren();
-      const mark = (value, color, label) => {
+      const mark = (value, color, label, offsetY) => {
         if (value === null) return;
         const [x] = point(z, value, track, scan);
         const cx = Math.max(8, Math.min(scan.width - 8, x));
         markerGroup.appendChild(el('circle', {
           cx, cy: y, r: 7, fill: '#ffffff', stroke: color, 'stroke-width': 3,
         }));
+        const rightSide = cx > scan.width * 0.72;
         const text = el('text', {
-          x: Math.max(4, Math.min(scan.width - 4, cx + 10)),
-          y: Math.max(yTop + 18, y - 10),
+          x: rightSide ? Math.max(4, cx - 10) : Math.min(scan.width - 4, cx + 10),
+          y: Math.max(yTop + 18, Math.min(yBot - 6, y + offsetY)),
           fill: color,
           'font-size': Math.max(11, scan.width * 0.022),
           'font-family': 'Menlo, Consolas, monospace',
           'font-weight': '700',
         });
+        if (rightSide) text.setAttribute('text-anchor', 'end');
         text.textContent = label;
         markerGroup.appendChild(text);
       };
-      if (refBox.checked) mark(ref, '#12756e', 'REF');
-      mark(lv, '#c1440e', 'BASELINE');
-      mark(rv, '#1d4ed8', 'FILTERED');
+      if (refBox.checked) mark(ref, '#12756e', 'REF', -16);
+      mark(lv, '#c1440e', 'BASELINE', -16);
+      mark(rv, '#1d4ed8', 'FILTERED', 22);
       const delta = (value) =>
         value === null || ref === null ? '—' : Math.abs(value - ref).toFixed(2);
       readout.textContent =
