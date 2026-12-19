@@ -4,8 +4,9 @@ const $ = sel => document.querySelector(sel);
 const COLORS = { a: '#c1440e', b: '#1d4ed8', ref: '#12756e' };
 const CSV_COLUMNS = [
   'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
-  'completed', 'choice', 'missing_count', 'depth_ft', 'reference_gapi',
-  'candidate_gapi', 'assistance', 'reason',
+  'completed', 'choice', 'missing_count', 'missing_count_derived', 'depth_ft',
+  'reference_gapi', 'candidate_gapi', 'assistance', 'reason', 'record_type',
+  'prior_exposure', 'evidence_sufficiency', 'evidence_missing',
 ];
 
 const state = {
@@ -387,7 +388,8 @@ function flagReading() {
   const errorBox = $('#form-error');
   const choice = $('#response-form').querySelector('input[name="choice"]:checked')?.value;
   if (!choice || choice === 'uncertain') {
-    errorBox.textContent = 'Choose File A or File B before flagging a reading.';
+    errorBox.textContent =
+      'Select File A or File B to flag a reading, or leave Uncertain to abstain.';
     errorBox.hidden = false;
     return;
   }
@@ -424,10 +426,14 @@ async function submitReview(ev) {
     errorBox.hidden = false;
   };
   if (!choice) return fail('Choose File A, File B or uncertain.');
-  if (!state.flag) return fail('Flag one reading on the scan before finishing.');
-  errorBox.hidden = true;
   const well = state.well;
   const chosenKey = choice === 'A' ? state.mapping.A : choice === 'B' ? state.mapping.B : null;
+  if (chosenKey && !state.flag) return fail('Flag one reading on the scan before finishing.');
+  if (chosenKey && state.flag && state.flag.key !== chosenKey) {
+    return fail('The flagged reading belongs to the other file; flag it again for your selected file.');
+  }
+  if (!chosenKey) state.flag = null;
+  errorBox.hidden = true;
   const assistanceNote = $('#assistance-note').value.trim();
   const reason = $('#reason').value.trim();
   let answer;
@@ -438,24 +444,30 @@ async function submitReview(ev) {
   }
   const key = answer.wells[well.key];
   const chosenAnswer = chosenKey ? key[chosenKey] : null;
+  const elapsed = Math.round((Date.now() - state.startedAt) / 1000);
   const record = {
     reviewer_id: state.reviewerId,
     role: $('#role').value,
     order: `A=${state.mapping.A},B=${state.mapping.B}`,
     well: well.key,
     condition: 'hosted-inkwell',
-    elapsed_seconds: Math.round((Date.now() - state.startedAt) / 1000),
-    completed: true,
+    elapsed_seconds: elapsed,
+    completed: elapsed <= 300,
     choice,
     missing_count: chosenAnswer ? chosenAnswer.missing : null,
-    depth_ft: state.flag.depth_ft,
-    reference_gapi: state.flag.reference_gapi,
-    candidate_gapi: state.flag.candidate_gapi,
+    missing_count_derived: true,
+    depth_ft: state.flag ? state.flag.depth_ft : null,
+    reference_gapi: state.flag ? state.flag.reference_gapi : null,
+    candidate_gapi: state.flag ? state.flag.candidate_gapi : null,
     assistance:
       $('#assistance').value === 'yes'
         ? `yes${assistanceNote ? `: ${assistanceNote}` : ''}`
         : 'none',
     reason,
+    record_type: 'hosted-walkthrough',
+    prior_exposure: $('#prior-exposure').value,
+    evidence_sufficiency: $('#evidence-sufficiency').value,
+    evidence_missing: $('#evidence-missing').value.trim(),
   };
   state.record = record;
   state.csv = buildCsv(record);
@@ -464,10 +476,13 @@ async function submitReview(ev) {
   const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
   const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
   const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
-  const flagOk = state.flag.status === 'missing' || state.flag.status === 'outside tolerance';
-  const flagText =
-    `${state.flag.depth_ft.toFixed(2)} ft · reference ${fmt(state.flag.reference_gapi)} GAPI · ` +
-    `candidate ${fmt(state.flag.candidate_gapi)} GAPI · ${state.flag.status}`;
+  const flagOk = state.flag
+    ? state.flag.status === 'missing' || state.flag.status === 'outside tolerance'
+    : null;
+  const flagText = state.flag
+    ? `${state.flag.depth_ft.toFixed(2)} ft · reference ${fmt(state.flag.reference_gapi)} GAPI · ` +
+      `candidate ${fmt(state.flag.candidate_gapi)} GAPI · ${state.flag.status}`
+    : 'Not applicable — abstained without flagging a reading.';
 
   $('#workspace').hidden = true;
   $('#result').hidden = false;
@@ -496,10 +511,12 @@ async function submitReview(ev) {
   );
   add('Other file', `${key[otherKey].method}`);
   add(
-    'Missing readings in chosen file',
+    'Missing readings in chosen file (derived, not asked)',
     chosenAnswer ? `${chosenAnswer.missing}` : 'Not applicable'
   );
   add('Flagged reading', mark(flagOk, flagText));
+  add('Evidence sufficiency', record.evidence_sufficiency);
+  add('Prior exposure', record.prior_exposure);
   add('Assistance', record.assistance);
   summary.appendChild(table);
   $('#result-note').textContent =
@@ -541,8 +558,12 @@ function openSendDialog() {
     ['Example', `API ${record.well}`],
     ['Assignment', record.order],
     ['Decision', record.choice === 'uncertain' ? 'Uncertain' : `File ${record.choice}`],
-    ['Flagged reading', `${record.depth_ft} ft · ref ${fmt(record.reference_gapi)} · cand ${fmt(record.candidate_gapi)} (${state.flag.status})`],
-    ['Missing count (chosen file)', record.missing_count === null ? 'n/a' : record.missing_count],
+    ['Flagged reading', record.depth_ft === null ? 'Abstained (no reading flagged)' : `${record.depth_ft} ft · ref ${fmt(record.reference_gapi)} · cand ${fmt(record.candidate_gapi)} (${state.flag.status})`],
+    ['Missing count (derived, not asked)', record.missing_count === null ? 'n/a' : record.missing_count],
+    ['Evidence sufficiency', record.evidence_sufficiency],
+    ['Evidence or context missing', record.evidence_missing || '(none)'],
+    ['Prior exposure', record.prior_exposure],
+    ['Record type', record.record_type],
     ['Explanation', record.reason || '(none)'],
     ['Elapsed', `${record.elapsed_seconds} s`],
     ['Assistance', record.assistance],
@@ -574,15 +595,21 @@ async function confirmSend() {
     assignment: record.order,
     condition: record.condition,
     choice: record.choice,
+    completed: record.completed,
     missing_count: record.missing_count,
+    missing_count_derived: true,
     flagged_depth_ft: record.depth_ft,
     flagged_reference_gapi: record.reference_gapi,
     flagged_candidate_gapi: record.candidate_gapi,
-    flagged_status: state.flag.status,
+    flagged_status: state.flag ? state.flag.status : 'abstained',
     assistance: record.assistance,
     explanation: record.reason,
     quote_permission: $('#quote-permission').checked,
     elapsed_seconds: record.elapsed_seconds,
+    record_type: record.record_type,
+    prior_exposure: record.prior_exposure,
+    evidence_sufficiency: record.evidence_sufficiency,
+    evidence_missing: record.evidence_missing,
   };
   status.textContent = 'Sending…';
   $('#confirm-send').disabled = true;
@@ -624,6 +651,11 @@ function wire() {
   $('#open-send').addEventListener('click', openSendDialog);
   $('#cancel-send').addEventListener('click', () => $('#send-dialog').close());
   $('#confirm-send').addEventListener('click', confirmSend);
+  $('#response-form').addEventListener('change', ev => {
+    if (ev.target.name !== 'choice') return;
+    resetFlag();
+    renderPlot();
+  });
   $('#depth-slider').addEventListener('input', ev => setCursor(Number(ev.target.value)));
   $('#prev-depth').addEventListener('click', () => setCursor(state.cursor - 1));
   $('#next-depth').addEventListener('click', () => setCursor(state.cursor + 1));

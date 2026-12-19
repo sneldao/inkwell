@@ -45,6 +45,124 @@ BANNER = (
     '<a href="/review/">Independent reviewer study</a></p>\n'
 )
 CHALLENGE_MODES = ("trace", "coverage", "gap")
+SITE = "https://inkwell.persidian.com"
+CHALLENGE_META = {
+    "trace": {
+        "title": "Which trace would you trust? — Inkwell Challenge",
+        "desc": (
+            "At 1,884.5 ft two readings disagree. Follow the ink and choose. "
+            "Real public scan, no signup, 30 seconds."
+        ),
+        "og_title": "Which trace would you trust?",
+        "url": f"{SITE}/challenge/trace/",
+        "image": f"{SITE}/challenge/img/og-trace.png",
+    },
+    "coverage": {
+        "title": "Would you buy the more complete file? — Inkwell Challenge",
+        "desc": (
+            "Two simulated digitizations of the same public well log. "
+            "Is coverage enough to accept either?"
+        ),
+        "og_title": "Would you buy the more complete file?",
+        "url": f"{SITE}/challenge/coverage/",
+        "image": f"{SITE}/challenge/img/og-coverage.png",
+    },
+    "gap": {
+        "title": "The perfect score that isn't — Inkwell Challenge",
+        "desc": (
+            "Zero average error. Perfect correlation. Would you accept this "
+            "digitization? A synthetic control."
+        ),
+        "og_title": "The perfect score that isn't",
+        "url": f"{SITE}/challenge/gap/",
+        "image": f"{SITE}/challenge/img/og-gap.png",
+    },
+}
+
+
+def _font(size: int, bold: bool = False, serif: bool = False):
+    from PIL import ImageFont
+
+    names = (
+        ["DejaVuSerif-Bold.ttf", "DejaVuSerif.ttf"]
+        if serif
+        else (["DejaVuSans-Bold.ttf"] if bold else ["DejaVuSans.ttf"])
+    )
+    for base in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/truetype/liberation/"):
+        for name in names:
+            try:
+                return ImageFont.truetype(base + name, size)
+            except OSError:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # older Pillow
+        return ImageFont.load_default()
+
+
+def _make_og_images(challenge_img: Path) -> None:
+    from PIL import Image, ImageDraw
+
+    width, height = 1200, 630
+    teal, deep, paper, amber, mint, soft = (
+        "#0f3d3b", "#0a2c2b", "#f6f1e3", "#e8b04b", "#7fd1c8", "#a8c5c0"
+    )
+    specs = {
+        "trace": (
+            "Which trace would you trust?",
+            None,
+            None,
+            "At 1,884.5 ft · GR · real public scan",
+            "/challenge/trace/",
+        ),
+        "coverage": (
+            "Would you buy the more complete file?",
+            ("98.40%", "90.60%"),
+            ("COVERAGE · CANDIDATE A", "COVERAGE · CANDIDATE B"),
+            "Simulated supplier decision · public WVGES example",
+            "/challenge/coverage/",
+        ),
+        "gap": (
+            "Would you accept this file?",
+            ("0.00 GAPI", "1.000"),
+            ("AVERAGE ERROR", "CORRELATION"),
+            "Synthetic control · public WVGES example",
+            "/challenge/gap/",
+        ),
+    }
+    for mode, (title, stats, labels, sub, path) in specs.items():
+        image = Image.new("RGB", (width, height), teal)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, int(height * 0.86), width, height), fill=deep)
+        draw.rectangle((72, 40, 78, 78), fill=amber)
+        draw.text((94, 40), "Persidian  /  Inkwell", font=_font(34, bold=True), fill=paper)
+        draw.text((width - 72, 46), "WELL LOG QC", font=_font(20), fill=mint, anchor="ra")
+        draw.text((72, 110), title, font=_font(54, serif=True), fill=paper)
+        if mode == "trace":
+            crop = Image.open(challenge_img / "grid-filtered-review.png").convert("RGB")
+            crop = crop.resize((620, 310), Image.LANCZOS)
+            image.paste(crop, (290, 210))
+            for cx, letter in ((72, "A"), (width - 72, "B")):
+                draw.ellipse((cx - 32, 333, cx + 32, 397), fill=amber)
+                draw.text((cx, 365), letter, font=_font(34, bold=True), fill=deep, anchor="mm")
+            draw.text((72, 560), sub, font=_font(22), fill=soft)
+        else:
+            left, right = stats
+            draw.text((72, 250), left, font=_font(88, serif=True), fill=amber)
+            draw.text((620, 250), right, font=_font(88, serif=True), fill=amber)
+            draw.text((72, 350), labels[0], font=_font(22), fill=soft)
+            draw.text((620, 350), labels[1], font=_font(22), fill=soft)
+            draw.text((72, 470), sub, font=_font(24), fill=paper)
+        draw.text((72, 576), f"inkwell.persidian.com{path}", font=_font(22), fill=mint)
+        draw.text(
+            (width - 72, 578),
+            "Scans: West Virginia Geological and Economic Survey",
+            font=_font(17),
+            fill=soft,
+            anchor="ra",
+        )
+        image.save(challenge_img / f"og-{mode}.png", optimize=True)
+
 
 
 def write_json(path: Path, data: object) -> None:
@@ -264,16 +382,27 @@ def build(out: Path) -> dict:
     template = (CHALLENGE_SOURCE / "index.html").read_text(encoding="utf-8")
     if 'data-challenge="trace"' not in template:
         raise ValueError("Challenge template needs a data-challenge placeholder")
+    challenge_data = _challenge_data(fixture_reports, tasks, challenge_out / "img")
+    _make_og_images(challenge_out / "img")
     for mode in CHALLENGE_MODES:
+        meta = CHALLENGE_META[mode]
         page = template.replace('data-challenge="trace"', f'data-challenge="{mode}"', 1)
+        for token, value in (
+            ("__TITLE__", meta["title"]),
+            ("__DESCRIPTION__", meta["desc"]),
+            ("__OG_TITLE__", meta["og_title"]),
+            ("__OG_DESCRIPTION__", meta["desc"]),
+            ("__OG_URL__", meta["url"]),
+            ("__OG_IMAGE__", meta["image"]),
+        ):
+            page = page.replace(token, value)
+        if "__" in page:
+            raise ValueError("Challenge template still has unreplaced tokens")
         target_dir = challenge_out / mode
         target_dir.mkdir()
         (target_dir / "index.html").write_text(page, encoding="utf-8")
     shutil.copy2(challenge_out / "trace" / "index.html", out / "index.html")
-    write_json(
-        out / "data" / "challenge.json",
-        _challenge_data(fixture_reports, tasks, challenge_out / "img"),
-    )
+    write_json(out / "data" / "challenge.json", challenge_data)
 
     # Independent reviewer study at /review/
     review_out = out / "review"

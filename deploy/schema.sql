@@ -6,17 +6,30 @@ CREATE TABLE IF NOT EXISTS review_responses (
   well TEXT NOT NULL,
   assignment TEXT NOT NULL,
   condition TEXT NOT NULL,
+  record_type TEXT NOT NULL DEFAULT 'hosted-walkthrough',
+  prior_exposure TEXT,
   elapsed_seconds INTEGER,
+  completed INTEGER,
   choice TEXT NOT NULL,
   missing_count INTEGER,
-  flagged_depth_ft REAL NOT NULL,
-  flagged_reference_gapi REAL NOT NULL,
+  missing_count_derived INTEGER NOT NULL DEFAULT 1,
+  flagged_depth_ft REAL,
+  flagged_reference_gapi REAL,
   flagged_candidate_gapi REAL,
   flagged_status TEXT,
+  evidence_sufficiency TEXT,
+  evidence_missing TEXT,
   assistance TEXT,
   explanation TEXT,
-  quote_permission INTEGER NOT NULL DEFAULT 0
+  quote_permission INTEGER NOT NULL DEFAULT 0,
+  dedupe_key TEXT
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_review_responses_dedupe
+  ON review_responses(dedupe_key);
 
 CREATE INDEX IF NOT EXISTS idx_review_responses_created
   ON review_responses(created_at);
+
+CREATE INDEX IF NOT EXISTS idx_review_responses_reviewer
+  ON review_responses(reviewer_id, created_at);

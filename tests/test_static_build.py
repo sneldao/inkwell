@@ -29,10 +29,14 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
 
     root = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-challenge="trace"' in root
-    assert "Can you spot the wrong trace?" in root
+    assert "Which trace would you trust?" in root
     for mode in ("trace", "coverage", "gap"):
         page = (out / "challenge" / mode / "index.html").read_text(encoding="utf-8")
         assert f'data-challenge="{mode}"' in page
+        assert f"https://inkwell.persidian.com/challenge/{mode}/" in page
+        assert f"og-{mode}.png" in page
+        assert "__" not in page
+        assert (out / "challenge" / "img" / f"og-{mode}.png").is_file()
     for name in ("challenge.css", "challenge.js", "cards.js"):
         assert (out / "challenge" / name).is_file()
     assert (out / "challenge" / "img" / "grid-filtered-review.png").is_file()

@@ -207,3 +207,58 @@ footer.colophon a { color: var(--accent); }
 
 .choice-row button:disabled { opacity: 0.45; cursor: wait; }
 .primary:disabled, .secondary:disabled { opacity: 0.5; cursor: wait; }
+
+.steps a .step-status {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-style: normal;
+  color: var(--ink-soft);
+}
+.steps a.done .step-status { color: var(--accent); }
+
+.audit-link { margin: 0.8rem 0; font-weight: 600; }
+.audit-link a { color: var(--accent); }
+
+.next-step {
+  margin: 1.4rem 0;
+  padding: 1rem 1.15rem;
+  background: var(--teal);
+  color: var(--paper);
+  border-left: 4px solid var(--amber);
+}
+.next-step .message { color: var(--paper); margin: 0 0 0.7rem; }
+.next-step a.primary {
+  display: inline-block; text-decoration: none; background: var(--amber);
+  color: var(--deep); border-color: var(--amber);
+}
+
+.share-modes { display: flex; gap: 0.5rem; margin: 0.5rem 0 0.8rem; }
+.mode-btn {
+  font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  padding: 0.45rem 0.75rem; border: 1px solid var(--accent);
+  border-radius: 3px; background: transparent; color: var(--accent);
+}
+.mode-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.card-preview {
+  margin: 0.6rem 0;
+  max-width: 520px;
+  border: 1px solid var(--rule);
+  background: var(--teal);
+  min-height: 60px;
+}
+.card-preview canvas { display: block; width: 100%; height: auto; }
+
+.field-report {
+  margin: 1.6rem 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+.field-report h2 { margin-bottom: 0.2rem; }
+.report-list { list-style: none; padding: 0; margin: 0.8rem 0; }
+.report-list li { border-top: 1px solid var(--rule); padding: 0.55rem 0; border-bottom: 1px solid var(--rule); }
+.report-list strong { display: block; font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.report-list p { margin: 0.25rem 0 0; }
+.error { color: var(--danger); font-size: 0.85rem; }
+.error button { margin-left: 0.5rem; }

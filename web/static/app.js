@@ -30,7 +30,7 @@ async function runLoad(work) {
   if (busy) return;
   busy = true;
   const controls = document.querySelectorAll(
-    '#baseline,#filtered,#well,.case-btn,#upload,#export,#acceptance'
+    '#baseline,#filtered,#well,.case-btn,#upload,#export,#acceptance,#copy-finding'
   );
   controls.forEach(el => { el.disabled = true; });
   $('#download-las').hidden = true;
@@ -884,6 +884,7 @@ function renderAll() {
     `${report.task.provenance.attribution}. ${report.task.notes}`;
   $('#export').disabled = false;
   $('#acceptance').disabled = false;
+  $('#copy-finding').disabled = false;
 }
 
 function showError(err) {
@@ -895,6 +896,37 @@ function showError(err) {
 
 function currentTaskId() {
   return state.report?.task.task_id ?? $('#well').value;
+}
+
+function findingLink() {
+  const { report } = state;
+  const wellMap = {
+    'wvges-4700100668-gr': '668',
+    'wvges-4700101200-gr': '1200',
+    'wvges-4700101200-gr-deep': 'deep',
+  };
+  const params = new URLSearchParams();
+  params.set('well', wellMap[report.task.task_id] || report.task.task_id);
+  if (state.cursor !== null && report.samples[state.cursor]) {
+    params.set('depth', String(report.samples[state.cursor][0]));
+  }
+  if (report.candidate.case) params.set('case', report.candidate.case);
+  else if (report.candidate.method === 'grid-filtered-v1') params.set('method', 'filtered');
+  else if (report.candidate.method === 'rightmost-ink-v1') params.set('method', 'baseline');
+  const base = window.INKWELL_DEMO ? '/audit/' : '/';
+  return `${window.location.origin}${base}?${params.toString()}`;
+}
+
+async function copyFinding() {
+  const button = $('#copy-finding');
+  const original = button.textContent;
+  try {
+    await navigator.clipboard.writeText(findingLink());
+    button.textContent = 'Link copied';
+  } catch {
+    button.textContent = 'Copy failed';
+  }
+  setTimeout(() => { button.textContent = original; }, 1800);
 }
 
 function selectCase(caseName) {
@@ -1241,6 +1273,7 @@ function boot() {
   });
 
   $('#export').addEventListener('click', exportReport);
+  $('#copy-finding').addEventListener('click', copyFinding);
   $('#acceptance').addEventListener('click', openBrief);
   $('#close-report').addEventListener('click', () => $('#handoff').close());
   $('#print-report').addEventListener('click', () => window.print());

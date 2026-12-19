@@ -43,8 +43,10 @@
           </ol>
           <p class="muted">
             This is a research protocol, not a benchmark. No participant results have
-            been collected yet. Your answers stay in your browser until you download
-            the response CSV.
+            been collected yet. Your response stays in your browser unless you choose
+            to send it as anonymous feedback at the end; the preview shows exactly
+            what would be sent. No name or email is collected, and responses are
+            retained for up to 180 days.
           </p>
           <label class="field" for="role">
             Your role (optional)
@@ -55,6 +57,14 @@
               <option value="engineer">Engineer</option>
               <option value="researcher">Researcher / student</option>
               <option value="other">Other</option>
+            </select>
+          </label>
+          <label class="field" for="prior-exposure">
+            Have you previously seen this example in an Inkwell challenge or demonstration?
+            <select id="prior-exposure">
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+              <option value="unsure">Unsure</option>
             </select>
           </label>
           <button id="begin" class="primary" type="button" disabled>Begin review</button>
@@ -130,11 +140,26 @@
                 <p class="muted">
                   Move to a depth on the scan, then flag one reading you would send
                   back for investigation. The depth and both values are captured
-                  automatically.
+                  automatically. If you select Uncertain, you can finish without
+                  flagging a reading.
                 </p>
                 <button id="flag-reading" class="secondary" type="button">Flag this reading</button>
                 <p id="flag-summary" class="flag-summary mono" aria-live="polite">No reading flagged yet.</p>
               </div>
+              <label class="field" for="evidence-sufficiency">
+                Would this evidence be sufficient for you to request a correction from a
+                digitization supplier?
+                <select id="evidence-sufficiency">
+                  <option value="yes-presented">Yes, as presented</option>
+                  <option value="yes-additional">Yes, with additional information</option>
+                  <option value="no">No</option>
+                  <option value="not-applicable">Not applicable to my work</option>
+                </select>
+              </label>
+              <label class="field" for="evidence-missing">
+                What evidence or context is missing? (optional)
+                <textarea id="evidence-missing" rows="2"></textarea>
+              </label>
               <label class="field" for="assistance">
                 Did you need help understanding a term or control?
                 <select id="assistance">
@@ -152,7 +177,9 @@
               </label>
               <p class="muted">
                 Nothing is uploaded unless you choose to send anonymous feedback at
-                the end. You can always download your response instead.
+                the end. You can always download your response instead. Feedback is
+                stored anonymously in Cloudflare D1 for up to 180 days; no name or
+                email is collected.
               </p>
               <p id="form-error" class="error" role="alert" hidden></p>
               <button class="primary" type="submit">Finish review</button>
@@ -178,8 +205,9 @@
       <h2 id="send-title">Send anonymous feedback</h2>
       <p class="muted">
         Optional and consent-based. No name or email is collected. Responses are
-        stored in Cloudflare D1 for this research pilot. Do not include personal
-        information in your explanation.
+        stored anonymously in Cloudflare D1 for this research pilot, retained for
+        up to 180 days, and rate-limited. Do not include personal information in
+        your explanation.
       </p>
       <div id="send-preview" class="card"></div>
       <label class="field checkbox-field">
@@ -195,8 +223,9 @@
 
     <footer class="colophon">
       Scans and reference data: <strong>West Virginia Geological and Economic
-      Survey</strong>, reproduced with acknowledgement. Responses stay in your
-      browser; nothing is uploaded by this page.
+      Survey</strong>, reproduced with acknowledgement. Your response stays in your
+      browser unless you choose to send anonymous feedback at the end; the preview
+      shows exactly what would be stored in Cloudflare D1 for up to 180 days.
     </footer>
     <script src="/review/review.js"></script>
   </body>

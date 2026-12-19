@@ -15,22 +15,34 @@ A self-directed version runs at <https://inkwell.persidian.com/review/>:
 - Provides a scan viewer with A/B/reference overlays, a depth slider and a
   readout of reference, candidate A, candidate B and tolerance status.
 - A **Flag this reading** action captures the current depth, reference value,
-  candidate value and status automatically, replacing manual numeric entry.
-  The reviewer chooses a file, flags one discrepancy, may add an optional
-  explanation, and finishes.
-- The result view scores the choice and the flagged discrepancy, shows the
-  actual missing count for the chosen file, and offers CSV download/copy in the
-  field order below.
+  candidate value and status automatically. Changing the file decision clears
+  the flag so evidence cannot be attributed to the wrong file. Selecting
+  **Uncertain** is a supported abstention: the reviewer can finish without
+  flagging a fabricated measurement.
+- The form also asks whether the evidence would be sufficient to request a
+  correction from a digitization supplier (and what is missing), and the intro
+  records prior exposure to an Inkwell challenge or demonstration.
+- The result view scores the choice and flagged discrepancy, shows the actual
+  missing count for the chosen file, and offers CSV download/copy. The missing
+  count is marked as **derived** from the reference, not a reviewer-supplied
+  answer. Hosted records use `record_type=hosted-walkthrough`; `completed` is
+  true only when elapsed time is within the five-minute protocol limit.
 - **Optional anonymous feedback:** a preview dialog lets the reviewer confirm
   what will be sent and grant explicit quotation permission. No name or email
   is collected. Responses post to `/api/review-feedback` and are stored in
   Cloudflare D1 (`deploy/worker.js`, `deploy/schema.sql`) only if the reviewer
   presses send. Without sending, the response stays in the browser.
+- **Safeguards:** responses are retained for up to 180 days (daily scheduled
+  deletion), rate-limited (3 per reviewer ID per 10 minutes and 60 globally per
+  minute), and duplicate submissions are idempotent by content hash.
 
-Hosted responses are self-directed and do not replace the matched-task,
-condition-controlled protocol below. Hosted records keep the same CSV fields;
-`missing_count` is auto-filled from the scoring data and `quote_permission` is
-stored separately in D1.
+Hosted responses are self-directed walkthroughs and do not replace the
+matched-task, condition-controlled protocol below. The hosted CSV keeps the
+core protocol fields and adds hosted-only fields:
+
+```csv
+reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
+```
 
 ## Give the reviewer this task
 
@@ -69,7 +81,7 @@ before quoting feedback. Suggested fields:
 reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,depth_ft,reference_gapi,candidate_gapi,assistance,reason
 ```
 
-The hosted study records the same fields (`condition=hosted-inkwell`,
+The hosted study records the extended fields above (`condition=hosted-inkwell`,
 `order=A=candidate_2,B=candidate_1` or similar) plus the quote-permission flag
 in D1.
 
@@ -79,8 +91,10 @@ On 668 the filtered file has 1,767 within tolerance and 188 missing; on
 1200 (1,400–1,900 ft) it has 1,546 within tolerance and 61 missing. Check
 the cited position against the chosen file's original-depth JSON samples:
 candidate null or absolute error greater than 12.5 GAPI, with reported
-values matching to the displayed precision. Count wrong choices, incorrect
-missing counts and unsupported examples separately. Show individual times,
-non-completions and assistance by condition; do not extrapolate to labor
-savings or archive-wide accuracy. Scans and references courtesy of the
+values matching to the displayed precision. In the controlled protocol, count
+wrong choices, incorrect missing counts and unsupported examples separately;
+in the hosted walkthrough the missing count is derived and is not evidence that
+the participant identified the total. Show individual times, non-completions
+and assistance by condition; do not extrapolate to labor savings or
+archive-wide accuracy. Scans and references courtesy of the
 West Virginia Geological and Economic Survey.

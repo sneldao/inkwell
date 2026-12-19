@@ -1,7 +1,12 @@
 // Static asset worker with one small, optional feedback endpoint.
 // No personal data is required; responses are stored in Cloudflare D1.
+// Retention: rows older than 180 days are deleted by the daily scheduled task.
+// Duplicate submissions are idempotent; per-reviewer and global rate limits apply.
 
 const MAX_BODY = 16 * 1024;
+const RETENTION_DAYS = 180;
+const REVIEWER_LIMIT = 3; // per 10 minutes
+const GLOBAL_LIMIT = 60; // per minute
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -16,6 +21,16 @@ function clean(value, max) {
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+async function digest(value) {
+  const data = new TextEncoder().encode(value);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sqliteTime(minutesAgo) {
+  return `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${minutesAgo} minutes')`;
 }
 
 async function saveFeedback(request, env) {
@@ -47,8 +62,11 @@ async function saveFeedback(request, env) {
   }
   const depth = finite(body.flagged_depth_ft);
   const reference = finite(body.flagged_reference_gapi);
-  if (depth === null || reference === null) {
+  if (choice !== 'uncertain' && (depth === null || reference === null)) {
     return json({ detail: 'Missing flagged reading' }, 400);
+  }
+  if (choice === 'uncertain' && (depth !== null || reference !== null)) {
+    return json({ detail: 'Abstention must not include a flagged reading' }, 400);
   }
   const candidate = finite(body.flagged_candidate_gapi);
   const missing =
@@ -56,37 +74,106 @@ async function saveFeedback(request, env) {
       ? body.missing_count
       : null;
   const elapsed = finite(body.elapsed_seconds);
+  const completed =
+    typeof body.completed === 'boolean'
+      ? body.completed
+        ? 1
+        : 0
+      : elapsed !== null && elapsed <= 300
+        ? 1
+        : 0;
+  const role = clean(body.role, 64) || 'prefer-not-to-say';
+  const assignment = clean(body.assignment, 128);
+  const condition = clean(body.condition, 64) || 'hosted-inkwell';
+  const recordType = clean(body.record_type, 64) || 'hosted-walkthrough';
+  const priorExposure = clean(body.prior_exposure, 32) || 'not-recorded';
+  const sufficiency = clean(body.evidence_sufficiency, 64) || 'not-recorded';
+  const evidenceMissing = clean(body.evidence_missing, 2000);
+  const assistance = clean(body.assistance, 300) || 'none';
+  const explanation = clean(body.explanation, 2000);
+  const status =
+    choice === 'uncertain' ? 'abstained' : clean(body.flagged_status, 32);
+  const dedupe = await digest(
+    JSON.stringify([
+      reviewerId,
+      well,
+      assignment,
+      choice,
+      depth,
+      reference,
+      candidate,
+      explanation,
+      priorExposure,
+    ])
+  );
+
+  const existing = await env.FEEDBACK_DB.prepare(
+    'SELECT id, created_at FROM review_responses WHERE dedupe_key = ?'
+  )
+    .bind(dedupe)
+    .first();
+  if (existing) {
+    return json({
+      ok: true,
+      id: existing.id,
+      created_at: existing.created_at,
+      duplicate: true,
+    });
+  }
+
+  const recentReviewer = await env.FEEDBACK_DB.prepare(
+    `SELECT COUNT(*) AS n FROM review_responses
+     WHERE reviewer_id = ? AND created_at >= ${sqliteTime(10)}`
+  )
+    .bind(reviewerId)
+    .first();
+  if ((recentReviewer?.n ?? 0) >= REVIEWER_LIMIT) {
+    return json({ detail: 'Too many submissions; try again later.' }, 429);
+  }
+  const recentGlobal = await env.FEEDBACK_DB.prepare(
+    `SELECT COUNT(*) AS n FROM review_responses
+     WHERE created_at >= ${sqliteTime(1)}`
+  ).first();
+  if ((recentGlobal?.n ?? 0) >= GLOBAL_LIMIT) {
+    return json({ detail: 'Feedback is temporarily busy; try again shortly.' }, 429);
+  }
+
   const created = new Date().toISOString();
   const result = await env.FEEDBACK_DB.prepare(
     `INSERT INTO review_responses (
-      created_at, reviewer_id, role, well, assignment, condition, elapsed_seconds,
-      choice, missing_count, flagged_depth_ft, flagged_reference_gapi,
-      flagged_candidate_gapi, flagged_status, assistance, explanation, quote_permission
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      created_at, reviewer_id, role, well, assignment, condition, record_type,
+      prior_exposure, elapsed_seconds, completed, choice, missing_count,
+      missing_count_derived, flagged_depth_ft, flagged_reference_gapi,
+      flagged_candidate_gapi, flagged_status, evidence_sufficiency,
+      evidence_missing, assistance, explanation, quote_permission, dedupe_key
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       created,
       reviewerId,
-      clean(body.role, 64) || 'prefer-not-to-say',
+      role,
       well,
-      clean(body.assignment, 128),
-      clean(body.condition, 64) || 'hosted-inkwell',
+      assignment,
+      condition,
+      recordType,
+      priorExposure,
       elapsed === null ? null : Math.max(0, Math.round(elapsed)),
+      completed,
       choice,
       missing,
       depth,
       reference,
       candidate,
-      clean(body.flagged_status, 32),
-      clean(body.assistance, 300) || 'none',
-      clean(body.explanation, 2000),
-      body.quote_permission === true ? 1 : 0
+      status,
+      sufficiency,
+      evidenceMissing,
+      assistance,
+      explanation,
+      body.quote_permission === true ? 1 : 0,
+      dedupe
     )
     .run();
-  return json(
-    { ok: true, id: result.meta.last_row_id, created_at: created },
-    201
-  );
+  return json({ ok: true, id: result.meta.last_row_id, created_at: created }, 201);
 }
 
 export default {
@@ -99,5 +186,12 @@ export default {
       return json({ detail: 'Not found' }, 404);
     }
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(_controller, env) {
+    const cutoff = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${RETENTION_DAYS} days')`;
+    await env.FEEDBACK_DB.prepare(
+      `DELETE FROM review_responses WHERE created_at < ${cutoff}`
+    ).run();
   },
 };
