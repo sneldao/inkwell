@@ -45,9 +45,13 @@ commercial tools.
    nulls, even when a lag preview is active. **Acceptance report** is the
    readable handoff; print it or save it as PDF from the print dialog. The
    exported file can be checked offline without the app or a key:
-   `uv run --frozen python scripts/verify_export.py REPORT.json --las CANDIDATE.las`
-   (schema version, sample-column order, selected interval, recomputed counts and
-   candidate digest; nonzero exit on altered evidence).
+   `uv run --frozen python scripts/verify_export.py REPORT.json --las CANDIDATE.las --verify-las`
+   (depth lattice, sample-column order, selected interval, recomputed counts and
+   derived metrics, candidate digest, and every exported candidate reading against
+   the supplied LAS; nonzero exit on altered evidence). Omit `--las` for the
+   standard-library internal-consistency check only, or use `--las` without
+   `--verify-las` for digest matching. A pass does not verify the reference LAS
+   or scan calibration.
 
 ## What do two inspection slots buy?
 

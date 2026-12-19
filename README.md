@@ -8,6 +8,18 @@ The [USGS guide to log scanners](https://www.usgs.gov/programs/national-geologic
 
 Inkwell helps subsurface data teams decide which digitizer to trust before ordering a batch. Give both methods a scan from a well with a known digital reference. Compare the files, inspect the paper at a disputed depth and send the evidence back for review. A reference is required to score an output.
 
+![Inkwell audit of well 4700100668 showing Scan baseline at 351 ft with 14 of 2,001 readings within tolerance versus Grid filtered with 1,767](docs/screenshots/scan-comparison.png)
+
+*Well 4700100668: the scan-only baseline reports 98.40% coverage but delivers 0.70% of requested readings within ±12.5 GAPI; at 351 ft the candidate follows a printed grid line. Grid filtering delivers 88.31% while leaving 188 depths missing.*
+
+![Printable digitization acceptance report summarizing delivered, missing and outside-tolerance counts plus a depth to inspect](docs/screenshots/acceptance-report.png)
+
+*The printable acceptance report turns the audit into a return request: counts, the most flagged bands, a depth to inspect and the candidate digest.*
+
+![Nexus visual second opinion at 1,884.5 ft showing the original and synthetic-mirror crops, both favoring the candidate](docs/screenshots/nexus-disagreement.png)
+
+*Advisory second opinion at 1,884.5 ft: Nexus favors the candidate in both the original and synthetic-mirror crops. The model never changes the score.*
+
 ## Try the decision in a minute
 
 1. Select **4700100668**, then **Scan baseline**. At 351 ft, turn off the colored overlays. Notice where the orange candidate had followed a printed rule.
@@ -35,20 +47,30 @@ uploads return 413). **Export JSON** downloads a self-describing audit: schema v
 sample-column labels, the active interval, and the full response with embedded
 scan evidence, provenance and any attached Nexus receipt.
 
-**Check an export offline.** The verifier uses only the standard library and
-never imports the app or calls a model:
+**Check an export offline.** The default verifier uses only the standard library
+and never imports the app or calls a model:
 
 ```bash
-uv run --frozen python scripts/verify_export.py REPORT.json --las web/static/grid-filtered.las
+uv run --frozen python scripts/verify_export.py REPORT.json --las web/static/grid-filtered.las --verify-las
 ```
 
-It recognizes schema version 1, checks the declared sample-column order, validates
-the selected interval against the report's window list, recomputes delivered,
-missing and outside-tolerance counts plus paired MAE/RMSE and worst-error depth
-from the original sample rows, and matches the candidate SHA-256 against a
-supplied LAS file when given. Altered evidence exits nonzero with a reason. A
-pass proves internal consistency of the export only; it does not verify the
-reference LAS or scan calibration.
+Three levels of checking are reported separately:
+
+1. **Internal consistency (default):** schema version 1, declared sample-column order,
+the complete depth lattice (task bounds, step, sample count, every position),
+the selected interval against the window list, recomputed delivered/missing/outside
+counts plus paired MAE/RMSE, worst-error depth, missing-gap length, off-scale counts,
+within-scale shares, Pearson r, interval focus rows, `review_order` and the
+`comparison` summary.
+2. **Digest matching (`--las`):** the candidate SHA-256 against a supplied LAS file.
+3. **Source-data verification (`--las --verify-las`):** reads the supplied LAS
+(`lasio`/`numpy`), independently aligns its candidate readings onto the exported
+depth lattice including nulls and missing intervals, compares every exported
+candidate value and checks the reported lag diagnostic.
+
+Altered evidence exits nonzero with a reason. This is an independent consistency
+verifier, not tamper-proof certification: a pass does not verify the reference
+LAS, scan calibration or the trustworthiness of the scoring inputs.
 
 ### Repository layout
 
@@ -59,6 +81,7 @@ reference LAS or scan calibration.
 | `scripts/` | Key-free replay and export verifier, demo tracer, optional live Nexus helpers; see [`scripts/README.md`](scripts/README.md) |
 | `data/wvges/` | Public WVGES scans, references, previews, frozen protocol and recorded reviews |
 | `tests/` | Pytest suite covering scoring, API, replay and the export verifier |
+| `docs/screenshots/` | Sanitized captures of the running application used in this README |
 
 ## Measured evidence
 
@@ -164,11 +187,18 @@ this project.
 - Absolute scoring needs a calibrated, paired reference. Three public gamma-ray windows on two wells cannot establish generalization.
 - The registration is approximate — checked visually against the printed rules, not pixel-level ground truth.
 - Inkwell does not claim speed or cost savings, and cannot score unpaired logs.
-- The tracer is a demo subject, not the product; there is no CLI, leaderboard or production LAS export yet.
+- The tracer is a demo subject, not the product; there is no leaderboard or production LAS export yet. The offline verifier checks exported evidence; it does not digitize logs.
+- The export verifier checks internal consistency, digest matching and optional candidate source data. It does not verify the reference LAS or scan calibration and is not tamper-proof certification. Lag fields are recomputed only in `--verify-las` mode.
+
+## Build process and AI assistance
+
+This build-week project was developed with AI coding assistance, disclosed here.
+
+- **Devin** assisted with the scoring code, scan calibration, web interface, tests, evaluation and documentation during the buildathon.
+- **Nexus-connected Pi agent** (`pi`, provider Fireworks, Nexus Auto with `nexus auto --providers fireworks`) worked on the repository on 2026-12-19. It built the key-free exported-audit verifier `scripts/verify_export.py` and its pytest suite, consolidated the documentation, and added the depth-lattice, derived-metric, comparison-summary and source-data (`--verify-las`) checks. The contribution is visible in the repository history and tests.
+- The recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage. Runtime receipts alone are not evidence of coding-agent use, and the deterministic score is independent of all model responses.
 
 ## Design lineage
-
-Devin assisted with the scoring code, scan calibration, web interface, tests, evaluation and documentation during the buildathon. The recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage.
 
 We adapted design patterns from earlier work: Tieout’s shared discrepancy record, SolderSight’s crop-level inspection and positive/negative controls, and Civicord’s source-linked evidence. The well-log implementation, calibrations and scan comparisons are specific to Inkwell. No code or private datasets from those projects were copied. The WVGES reference is used for scoring and post-score review, never as a tracer input.
 

@@ -18,12 +18,13 @@ Use your own voice. Start on **4700100668 → Scan baseline**, with the cursor a
 
 **2:00-2:55 | Catch the reviewer disagreeing.** Keep **Grid filtered** selected and switch to 4700101200. At 1,884.5 ft the reference is just beyond the printed scale. Scroll to the original crop and synthetic mirror. Nexus chose A, then B: the same visible trace both times, but not the GR reference. Open a receipt. The model saw two alternatives without their identities. “A consistent answer still needs checking. We keep the disagreement, not just the flattering examples.”
 
-**2:55-3:30 | Show the build.** Name the coding agent you actually connected to Nexus, the model option, one concrete change it helped build, and how you verified it. Show the change. The on-screen inference receipts do not substitute for the required coding-agent proof.
+**2:55-3:30 | Show the build.** “This build used a Pi coding agent connected through Nexus Auto (`nexus auto --providers fireworks`). It built the key-free verifier `scripts/verify_export.py` and its tests.” Show the script or its diff. Click **Export JSON** and run `uv run --frozen python scripts/verify_export.py REPORT.json --las web/static/grid-filtered.las --verify-las` on the downloaded file: point to the depth lattice, recomputed delivered/missing/outside counts, candidate digest and the line showing all 2,001 exported candidate readings match the LAS. Edit one sample depth in a copy of the JSON and run again to show the nonzero FAIL. “The scoring formula is unchanged, and the verifier never calls a model.”
 
-**3:30-4:00 | The handoff.** Open **Acceptance report** for that file. Show what goes back to the supplier: a depth to check, a request for missing readings and the file digest. Close it and click **Export JSON** for the supporting scan and original readings. “My favorite feature about Fireworks Nexus is…” Finish with a real example from your coding session. Close: “Before you digitize the next thousand logs, make your digitizer show its work on one you already know.”
+**3:30-4:00 | The handoff.** Open **Acceptance report** for that file. Show what goes back to the supplier: a depth to check, a request for missing readings and the file digest. Close it; **Export JSON** gives the same self-describing evidence the verifier just checked. “My favorite feature about Fireworks Nexus is…” Finish with a real example from your coding session. Close: “Before you digitize the next thousand logs, make your digitizer show its work on one you already know.”
 
 ## Claims and limits
 
 - The gap test narrows 500 ft to one flagged 50 ft band. That is 10% of the footage for the first inspection, not a measured 90% time saving.
 - Three windows on two public wells need calibrated references. The additional interval was frozen before reference inspection; it is not an independent well.
 - The [two-band check](JUDGE.md) measures discrepancies in view, not time saved. Use the [reviewer pilot](REVIEW.md) before making workflow claims.
+- The export verifier checks internal consistency, digest matching and optional candidate source data; it does not verify the reference LAS or scan calibration.
