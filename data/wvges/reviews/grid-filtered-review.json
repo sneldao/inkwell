@@ -1,0 +1,29 @@
+{
+  "task_id": "wvges-4700101200-gr",
+  "candidate_sha256": "fe0e2884d1e39203f3bc0a0ea9546559d4b404045024945fbde10b24f83ae394",
+  "sources": {
+    "scan_sha256": "3a9c7665ab676d4e3bf6997caf5fe9d2f75944c6810d5efe82629bf7005ba151",
+    "reference_sha256": "61047f1af2216e1d49efe12c8ae37f776b7147301b80142fe9ef49da5c0bdb22",
+    "calibration_sha256": "7c94fc8ea00db4a963c459373567878c2ceffe7d0cce165e692fabf34e200c40"
+  },
+  "depth_ft": 1884.5,
+  "reference_marker": "B",
+  "image_sha256": "de9595b2df339b337f871a61f06a64119541ec8636baa806dd6e490f4f0eadb5",
+  "parsed": {
+    "selection": "A",
+    "observation": "Ring A is centered on a continuous wiggly black trace extending above and below, whereas ring B is centered on the straight vertical grid line at the tip of a horizontal spike."
+  },
+  "receipt": {
+    "requested_model": "auto",
+    "served_model": "deepseek-v4p1-flash-1214-ultrafast",
+    "latency_ms": 1153.8861250155605,
+    "prompt_tokens": 387,
+    "completion_tokens": 425,
+    "total_tokens": 812,
+    "estimated_cost_usd": null,
+    "image_attached": true,
+    "reported_cost_usd": 0.0007620449999999999,
+    "reasoning_tokens": 379,
+    "finish_reason": "stop"
+  }
+}

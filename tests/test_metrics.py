@@ -50,3 +50,19 @@ def test_no_overlap_is_an_error() -> None:
     candidate = CurveSeries(reference.depth + 1000, reference.values.copy(), "GR", "API")
     with pytest.raises(ValueError, match="do not overlap"):
         compare_curves(reference, candidate, Scale(0, 250))
+
+
+def test_truncated_curve_does_not_shrink_scoring_window() -> None:
+    ref = fixture_curve()
+    candidate = CurveSeries(ref.depth[20:120], ref.values[20:120], "GR")
+    result = compare_curves(ref, candidate, Scale(0, 250))
+    assert result["coverage"] == pytest.approx(0.25)
+    assert result["largest_missing_gap_depth"] == 140
+    assert result["mae"] == 0
+
+
+def test_constant_curve_has_no_lag_or_implicit_scale() -> None:
+    ref = CurveSeries(np.arange(5), np.ones(5), "GR")
+    result = compare_curves(ref, ref)
+    assert result["best_lag_depth"] is None
+    assert result["mae_pct_scale"] is None

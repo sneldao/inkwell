@@ -1,0 +1,33 @@
+{
+  "image_sha256": "3374c45e1ff79fe419e027e6254249e966e84aef2ab597864164c1aab0ff3192",
+  "parsed": {
+    "curve_names": [
+      "GAMMA RAY",
+      "CALIPER",
+      "BULK DENSITY",
+      "Correction",
+      "CORRECTED Density"
+    ],
+    "depth_labels": [
+      1400,
+      1500,
+      1600,
+      1700
+    ],
+    "image_quality": "On the left track, the Caliper and Gamma Ray traces overlap and cross near the top and around 1600, so a human should inspect which trace belongs to which curve.",
+    "confidence": "medium"
+  },
+  "receipt": {
+    "requested_model": "auto",
+    "served_model": "deepseek-v4p1-flash-1214-ultrafast",
+    "latency_ms": 2182.683957973495,
+    "prompt_tokens": 823,
+    "completion_tokens": 969,
+    "total_tokens": 1792,
+    "estimated_cost_usd": null,
+    "image_attached": true,
+    "reported_cost_usd": 0.0017621249999999998,
+    "reasoning_tokens": 876,
+    "finish_reason": "stop"
+  }
+}

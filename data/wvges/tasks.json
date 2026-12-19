@@ -2,18 +2,20 @@
   "schema_version": 1,
   "tasks": [
     {
-      "task_id": "wvges-4700100668-gr-draft",
+      "task_id": "wvges-4700100668-gr",
       "scan": "scans/4700100668dgc1.tif",
       "reference": "reference/4700100668dlog_gdcti.las",
       "curve": "GR",
       "depth_start_ft": 100.0,
       "depth_stop_ft": 600.0,
       "split": "public",
-      "quality_slice": "clean",
-      "status": "draft",
+      "quality_slice": "dense-grid",
+      "status": "verified",
       "track": {
-        "x_left_px": null,
-        "x_right_px": null,
+        "x_left_px": 612,
+        "x_right_px": 1112,
+        "x_drift_px": -55,
+        "depth_anchors": [[100, 3782], [200, 4793], [300, 5801], [400, 6810], [500, 7818], [600, 8824]],
         "scale_min": 0.0,
         "scale_max": 250.0,
         "scale_type": "linear"
@@ -24,10 +26,10 @@
         "attribution": "West Virginia Geological and Economic Survey",
         "license_note": "Reproduction permitted with acknowledgement to WVGES."
       },
-      "notes": "Research overlay showed partial upper-interval alignment, but depth registration is not verified. Do not use as a scored benchmark task yet."
+      "notes": "Visually inspected 2026-12-19 on the upper run. All six printed 100 ft rules and the GR profile agree approximately, including turns near 140, 240, 310 and 490 ft. Dense grid, local offsets and a crossing near 570 ft remain visible. The track drifts 55 px left. Not pixel-level ground truth."
     },
     {
-      "task_id": "wvges-4700101200-gr-draft",
+      "task_id": "wvges-4700101200-gr",
       "scan": "scans/4700101200gdct.tif",
       "reference": "reference/4700101200dlog_gdc.las",
       "curve": "GR",
@@ -35,10 +37,12 @@
       "depth_stop_ft": 1900.0,
       "split": "public",
       "quality_slice": "clean",
-      "status": "draft",
+      "status": "verified",
       "track": {
-        "x_left_px": null,
-        "x_right_px": null,
+        "x_left_px": 314,
+        "x_right_px": 815,
+        "x_drift_px": 14,
+        "depth_anchors": [[1400, 3411], [1500, 3812], [1600, 4217], [1700, 4618], [1800, 5022], [1900, 5425]],
         "scale_min": 0.0,
         "scale_max": 250.0,
         "scale_type": "linear"
@@ -49,7 +53,34 @@
         "attribution": "West Virginia Geological and Economic Survey",
         "license_note": "Reproduction permitted with acknowledgement to WVGES."
       },
-      "notes": "Readable scan and paired LAS, but scan-to-depth registration is not verified. Do not use as a scored benchmark task yet."
+      "notes": "Visually checked 2026-12-19 against the six printed 100 ft rules and the GR overlay, including the peaks near 1410, 1580, 1610 and 1700 ft. Upper run only. The track drifts 14 px right. Registration is approximate, not pixel-level ground truth. Some GR values exceed the printed 250 GAPI scale."
+    },
+    {
+      "task_id": "wvges-4700101200-gr-deep",
+      "scan": "scans/4700101200gdct.tif",
+      "reference": "reference/4700101200dlog_gdc.las",
+      "curve": "GR",
+      "depth_start_ft": 2000.0,
+      "depth_stop_ft": 2500.0,
+      "split": "public",
+      "quality_slice": "additional-window",
+      "status": "verified",
+      "track": {
+        "x_left_px": 331,
+        "x_right_px": 832,
+        "x_drift_px": 16,
+        "depth_anchors": [[2000, 5828], [2100, 6231], [2200, 6633], [2300, 7037], [2400, 7439], [2500, 7844]],
+        "scale_min": 0.0,
+        "scale_max": 250.0,
+        "scale_type": "linear"
+      },
+      "provenance": {
+        "source": "West Virginia Geological and Economic Survey",
+        "source_url": "https://downloads.wvgs.wvnet.edu/welllogs/barbour/",
+        "attribution": "West Virginia Geological and Economic Survey",
+        "license_note": "Reproduction permitted with acknowledgement to WVGES."
+      },
+      "notes": "Additional interval on a known well, not an independent well. On 2026-12-19 both scan-only candidates were frozen before comparing the reference overlay with six printed rules. Approximate registration: note the off-scale peak near 2115 ft and crossing near 2300 ft."
     }
   ]
 }

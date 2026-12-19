@@ -3,55 +3,130 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Inkwell</title>
+    <title>Inkwell — Well log audit</title>
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
-    <header>
-      <div>
-        <p class="eyebrow">Fireworks Ultra-fast Buildathon</p>
-        <h1>Inkwell</h1>
-        <p class="tagline">The audit bench for scanned well-log digitization.</p>
+    <header class="masthead">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <rect x="3" y="2" width="26" height="28" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M8 6v20M24 6v20" stroke="currentColor" stroke-width="0.9" opacity="0.55"/>
+          <path d="M9 8l6 3-4 3 8 4-6 3 5 4" fill="none" stroke="#e8b04b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text">
+          <span class="wordmark">Inkwell</span>
+          <span class="brand-sub">Well log audit</span>
+        </div>
       </div>
-      <button id="smoke">Run synthetic scoring smoke test</button>
+      <div class="masthead-actions">
+        <button class="export-btn" type="button" id="acceptance" disabled>Acceptance report</button>
+        <button id="export" class="export-btn" type="button" disabled>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M8 2v8m0 0L5 7m3 3 3-3M3 12v2h10v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Export JSON
+        </button>
+      </div>
     </header>
 
-    <main>
-      <section class="panel hero-grid">
-        <div>
-          <h2>Score the digitization. Show the evidence.</h2>
-          <p>
-            Inkwell compares candidate LAS curves with hidden references in engineering units,
-            then overlays failures on the original raster scan. Deterministic metrics are the
-            score; Nexus-assisted review explains what needs human attention.
-          </p>
-          <ul class="checks">
-            <li>curve fidelity, coverage, gaps, depth lag</li>
-            <li>visual scan overlays and review windows</li>
-            <li>Nexus model, token, latency, and cost receipts</li>
-          </ul>
+    <section class="context" aria-label="Audit subject">
+      <div class="context-main">
+        <h1>Gamma ray audit</h1>
+        <p class="context-meta">
+          Check a digitized curve against the original scan.
+        </p>
+        <p class="well-row">
+          <label for="well">Verified depth window</label>
+          <select id="well">
+            <option value="wvges-4700101200-gr">API 4700101200 · 1,400–1,900 ft</option>
+            <option value="wvges-4700100668-gr">API 4700100668 · 100–600 ft</option>
+            <option value="wvges-4700101200-gr-deep">API 4700101200 · 2,000–2,500 ft</option>
+          </select>
+        </p>
+      </div>
+      <div class="controls">
+        <fieldset class="cases">
+          <legend>Synthetic control</legend>
+          <div id="case-buttons" class="case-buttons" role="group" aria-label="Synthetic control"></div>
+        </fieldset>
+        <div class="io">
+          <a id="download-las" class="link-btn" href="/api/candidate/shift" download>Download LAS</a>
+          <label class="link-btn upload">
+            Upload LAS
+            <input id="upload" type="file" accept=".las,.LAS,text/plain" />
+          </label>
         </div>
-        <figure>
-          <img src="/previews/4700101200gdct.top.png" alt="WVGES scanned well-log preview" />
-          <figcaption>WVGES candidate sample 4700101200 · draft, unverified</figcaption>
-        </figure>
-      </section>
+        <p id="error" class="error" role="alert" hidden></p>
+      </div>
+      <p id="source-line" class="source-line"></p>
+    </section>
 
-      <section class="panel">
-        <h2>Benchmark tasks</h2>
-        <div id="tasks" class="cards">Loading…</div>
-      </section>
+    <section class="methods" aria-label="Scan-only baselines">
+      <div class="method-cards">
+        <button type="button" class="method-card" id="baseline" aria-pressed="false" disabled></button>
+        <button type="button" class="method-card" id="filtered" aria-pressed="false" disabled></button>
+      </div>
+      <p class="method-def">
+        Delivered = within 12.5 GAPI of the reference, out of all 2,001 depths.
+        Missing readings count against it.
+      </p>
+    </section>
 
-      <section class="panel">
-        <h2>Smoke metrics</h2>
-        <pre id="metrics">Run the smoke test to verify deterministic scoring.</pre>
+    <main class="workspace">
+      <div class="evidence-column">
+      <section class="sheet" aria-label="Scan overlay">
+        <div class="sheet-head">
+          <div class="legend" id="legend"></div>
+          <div id="readout" class="readout mono" aria-live="polite">
+            Move across the plot, or focus it and use ← →.
+          </div>
+        </div>
+        <div class="sheet-body">
+          <div id="plot" class="plot" tabindex="0" role="img"
+               aria-label="Scan crop with overlaid reference and candidate curves. Use arrow keys to step through depths."></div>
+          <nav class="intervals" id="intervals" aria-label="Depth intervals"></nav>
+        </div>
+        <p id="plot-note" class="plot-note"></p>
+        <p id="band-detail" class="band-detail"></p>
+        <div id="queue" aria-label="Review first" hidden></div>
       </section>
+      <section id="triage" class="triage" hidden aria-label="Nexus visual second opinion"></section>
+      </div>
 
-      <section class="panel">
-        <h2>Data inventory</h2>
-        <pre id="inventory">Loading…</pre>
-      </section>
+      <aside class="inspector" aria-label="Diagnostics">
+        <h2 id="headline">Loading audit…</h2>
+        <p id="verdict" class="verdict"></p>
+        <button type="button" id="align" aria-pressed="false" hidden>
+          Preview depth correction
+        </button>
+        <dl id="metrics" class="metrics"></dl>
+        <button type="button" id="worst" hidden></button>
+        <section class="block">
+          <h3>Interpretation</h3>
+          <p id="interpretation"></p>
+        </section>
+        <section class="block">
+          <h3>Nexus header review</h3>
+          <div id="nexus" class="nexus"></div>
+        </section>
+        <section class="block">
+          <h3>Source</h3>
+          <p id="provenance" class="provenance"></p>
+        </section>
+      </aside>
     </main>
+
+    <dialog id="handoff" aria-labelledby="report-title">
+      <div class="handoff-actions"><button id="print-report" type="button" class="link-btn">Print / Save PDF</button><button id="close-report" type="button" class="link-btn">Close</button></div>
+      <article id="brief"></article>
+    </dialog>
+
+    <footer class="colophon">
+      Scan and reference data: <strong>West Virginia Geological and Economic Survey</strong>,
+      reproduced with acknowledgement. Deterministic metrics are the score; any attached
+      model review is advisory only.
+    </footer>
 
     <script src="/static/app.js"></script>
   </body>

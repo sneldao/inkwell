@@ -1,90 +1,155 @@
 # Inkwell
 
-**Inkwell is the audit bench for scanned well-log digitization.**
+**A digitized well log was 98.40% complete. Only 0.70% of requested readings were within tolerance.**
 
-It evaluates whether a raster well log became trustworthy digital curve data: score the LAS output, overlay it on the source scan, localize failures, and attach a model/cost receipt for semantic review.
+On a public West Virginia scan, a simple digitizer followed a grid line instead of the gamma-ray curve. Filtering the grid lowered coverage to 90.60% but delivered 88.31% of requested readings within ±12.5 GAPI. Those are two demo methods on one 500 ft window, not a vendor ranking. The tolerance is an example, not an industry standard.
 
-The product is not another black-box tracer. The first benchmark tasks use paired public West Virginia Geological and Economic Survey (WVGES) scans and LAS files. Deterministic curve-space metrics are the source of truth; Fireworks Nexus models assist with header interpretation and failure triage.
+The [USGS guide to log scanners](https://www.usgs.gov/programs/national-geological-and-geophysical-data-preservation-program/log-scanners) describes this failure: even good scans can lead an automatic tracer onto a grid line. The West Virginia Geological and Economic Survey [reported scanning over 2,000 paper logs in one FY2022 project](https://www.wvgs.wvnet.edu/www/news/annual_reports/ar2022_WVGES.pdf). That is context for the review problem, not a claim about how often errors occur.
 
-## Why
+Inkwell helps subsurface data teams decide which digitizer to trust before ordering a batch. Give both methods a scan from a well with a known digital reference. Compare the files, inspect the paper at a disputed depth and send the evidence back for review. A reference is required to score an output.
 
-Legacy well archives contain far more raster scans than machine-readable LAS files. Commercial and open-source digitizers exist, but there is no widely used public harness that answers:
+## Try the decision in a minute
 
-- how accurate is this digitized curve in engineering units?
-- where exactly does it diverge from the source scan?
-- is the depth registration wrong even when the shape looks right?
-- how much human review remains?
-- what did the AI-assisted review cost?
+1. Select **4700100668**, then **Scan baseline**. At 351 ft, turn off the colored overlays. Notice where the orange candidate had followed a printed rule.
+2. Select **Grid filtered**. Compare **Delivered** with **Coverage**. More returned numbers did not mean more usable readings.
+3. Open **Acceptance report**. Check where to inspect first, then print or save the return request. **Export JSON** preserves the selected audit, the two demo methods' summaries, interval evidence, source hashes and any recorded reviews.
+4. Keep **Grid filtered** and switch to **4700101200, 1,400–1,900 ft**. Scroll to the visual second opinion at 1,884.5 ft. Nexus favors the candidate even after the image is mirrored. Check the original paper and the reference before deciding what to do.
 
-Inkwell makes that evidence inspectable.
-
-## Current scaffold status
-
-Implemented now:
-
-- project/package skeleton,
-- WVGES research samples and provenance,
-- typed task-manifest schema,
-- deterministic curve-comparison metrics,
-- synthetic metric tests,
-- Nexus/Fireworks client wrapper with image-input support and response ledger fields,
-- local FastAPI/static-canvas foundation.
-
-Not implemented yet:
-
-- verified scan-to-depth calibration,
-- real curve tracer,
-- interactive correction workflow,
-- production LAS export,
-- benchmark leaderboard.
-
-Draft task manifests are intentionally marked `draft`; do not treat them as verified benchmark tasks yet.
-
-Scaffold verification completed on 2026-12-16:
-
-- `uv run pytest -q`: 6 passed
-- `uv run ruff check src tests scripts`: passed
-- FastAPI test-client smoke checks passed for `/`, `/api/health`, `/api/tasks`, `/api/inventory`, and `/api/score/smoke`
-- real WVGES LAS loading passed for both initial GR curves
-- synthetic scoring detects the controlled 5 ft depth shift correctly
-
-The local server used for the initial scaffold check was stopped afterward; start it only when needed.
+[Key-free judge replay](JUDGE.md) · [Four-minute walkthrough](DEMO.md) · [Reviewer pilot protocol](REVIEW.md)
 
 ## Quickstart
 
 ```bash
 cd inkwell
-uv sync --extra dev
-uv run pytest
-uv run ruff check src tests scripts
-uv run uvicorn inkwell.app:app --reload --port 8000
+uv sync --frozen --extra dev
+uv run --frozen python scripts/check_review.py
+uv run --frozen --extra dev pytest -q
+uv run --frozen --extra dev ruff check src tests scripts
+uv run --frozen uvicorn inkwell.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://localhost:8000.
+Open http://127.0.0.1:8000. The app loads the **Scan baseline** — a deliberately
+simple rightmost-ink tracer run against three calibrated scan windows — by
+default. Pick a synthetic control or upload a candidate LAS (max 4 MiB; larger
+uploads return 413). **Export JSON** downloads a self-describing audit: schema version,
+sample-column labels, the active interval, and the full response with embedded
+scan evidence, provenance and any attached Nexus receipt.
 
-## Nexus setup
-
-Nexus use is required for the Fireworks Ultra-fast Buildathon. After registering/logging in:
+**Check an export offline.** The verifier uses only the standard library and
+never imports the app or calls a model:
 
 ```bash
-nexus auto --providers fireworks
-export FIREWORKS_API_KEY=...   # if your shell does not already have it
+uv run --frozen python scripts/verify_export.py REPORT.json --las web/static/grid-filtered.las
 ```
 
-Runtime calls should use `model="auto"` so Nexus chooses the serving model. Inkwell records `response.model`, token usage, and latency in each receipt. Before relying on image understanding, run the vision spike described in `scripts/nexus_vision_spike.py`.
+It recognizes schema version 1, checks the declared sample-column order, validates
+the selected interval against the report's window list, recomputes delivered,
+missing and outside-tolerance counts plus paired MAE/RMSE and worst-error depth
+from the original sample rows, and matches the candidate SHA-256 against a
+supplied LAS file when given. Altered evidence exits nonzero with a reason. A
+pass proves internal consistency of the export only; it does not verify the
+reference LAS or scan calibration.
+
+### Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `src/inkwell/` | FastAPI app (`app.py`), scoring (`metrics.py`, `audit.py`), LAS I/O (`las.py`), task manifests (`tasks.py`), advisory review replay (`reviews.py`, `nexus.py`) |
+| `web/static/` | Single-page audit UI and six candidate LAS fixtures |
+| `scripts/` | Key-free replay and export verifier, demo tracer, optional live Nexus helpers; see [`scripts/README.md`](scripts/README.md) |
+| `data/wvges/` | Public WVGES scans, references, previews, frozen protocol and recorded reviews |
+| `tests/` | Pytest suite covering scoring, API, replay and the export verifier |
+
+## Measured evidence
+
+**Which digitizer would you choose?** The highest coverage loses on both scans. In well 4700100668, look at 351 ft: the simple tracer follows a vertical grid line. Removing long rules rescues many readings but drops others. The right question is how many required depths came back usable under a stated tolerance.
+
+| Well / depth (ft) | Scan-only method | Coverage | MAE (GAPI) | Delivered within ±12.5 GAPI |
+| --- | --- | ---: | ---: | ---: |
+| 4700101200 / 1400–1900 | Rightmost ink | 98.55% | 25.92 | 58.47% |
+| 4700101200 / 1400–1900 | Grid filtered | 96.95% | 9.03 | 77.26% |
+| 4700100668 / 100–600 | Rightmost ink | 98.40% | 184.72 | 0.70% |
+| 4700100668 / 100–600 | Grid filtered | 90.60% | 4.09 | 88.31% |
+| 4700101200 / 2000–2500 | Rightmost ink | 98.65% | 18.29 | 61.27% |
+| 4700101200 / 2000–2500 | Grid filtered | 96.90% | 9.21 | 73.41% |
+
+Delivered divides in-tolerance pairs by **all 2,001 reference positions** in each window. Missing readings count against it. MAE averages only paired readings. The tolerance is a diagnostic example, not an engineering standard. Both methods are deliberately simple demo subjects, not estimates of commercial digitizer performance.
+
+On **4700100668**, the baseline returned 1,969 readings but only **14** were within tolerance. The filtered method returned 1,813 readings and **1,767** were within tolerance. It left 188 depths missing instead of 32. Ask for a review of those gaps rather than accepting a method on its average error alone. The direction also holds on **4700101200** (1,170 versus 1,546 within tolerance). These are counts of depth positions, not independent wells or a measurement of labor saved.
+
+### Does the decision repeat?
+
+For a separate 2,000–2,500 ft interval on the same 4700101200 scan, we froze the two LAS outputs before inspecting the reference overlay there. Filtering delivered 1,469 readings within tolerance instead of 1,226, but 62 were missing instead of 27. See the [protocol](data/wvges/check-protocol.md) and [frozen hashes](JUDGE.md#check-the-additional-interval). No Nexus review is attached to this interval.
+
+### What should a reviewer inspect first?
+
+With two of ten bands per file, ranking by missing plus out-of-tolerance readings exposed **756 of 3,030** paired discrepancies over 25 GAPI, versus **535** starting at the top of each file. Ranking by omissions alone exposed fewer large errors (619) but more missing readings (144 versus 101). The report calls out the most incomplete band separately. This [simulation](JUDGE.md#what-do-two-inspection-slots-buy) uses paired references, not human reviewers; it cannot establish time savings.
+
+### Why coverage and MAE differ (4700101200, 1,400–1,900 ft)
+
+| Candidate | Paired | Coverage | MAE | Notes |
+| --- | --- | --- | --- | --- |
+| Scan-only baseline (real tracer output) | 1,972 / 2,001 | 98.55 % | 25.92 GAPI | 29 missing readings plus 802 further readings beyond 12.5 GAPI; worst disagreement 183.52 GAPI at 1,639 ft |
+| Synthetic `gap` | 1,901 / 2,001 | 95.00 % | 0 GAPI on paired samples | 25 ft missing in [1575, 1600) |
+| Synthetic `shift` (+5 ft) | 1,981 / 2,001 | 99.00 % | 28.97 GAPI | Pearson r 0.749 → 1.000 after the recovered +5 ft lag |
+
+The 12.5 GAPI interval threshold (5% of the printed 0–250 scale) is a diagnostic
+flag for where to look first, not a safety or acceptance rule.
+
+### Reproduce the baseline
+
+```bash
+mkdir -p artifacts
+uv run --frozen python scripts/trace_demo.py > artifacts/reproduced.las
+cmp artifacts/reproduced.las web/static/scan-only.las
+uv run --frozen python scripts/trace_demo.py --well 4700100668 --filter-grid > artifacts/filtered-668.las
+cmp artifacts/filtered-668.las web/static/grid-filtered-668.las
+```
+
+`trace_demo.py` reads only the scan TIFF; it never touches the reference LAS,
+the metrics or the scoring module.
+
+## What the audit measures
+
+Scoring runs on the full reference depth lattice of three visually inspected,
+approximately calibrated windows (API 4700101200, GR, 1,400–1,900 and 2,000–2,500 ft; API
+4700100668, GR, 100–600 ft):
+
+- **coverage** — share of the reference lattice where the candidate returns a value, so missing intervals cannot hide behind good averages;
+- **paired MAE/RMSE** in engineering units (GAPI);
+- **lag diagnostic** — best constant depth offset within ±5 ft, requiring at least 90% of the zero-lag paired samples; a recovered lag is a clue, not an automatic correction;
+- **null handling** — readings are interpolated within contiguous runs only. Explicit nulls and depth jumps above 1.5 times the candidate's median step break a run.
+
+Upload contract: `POST /api/audit` accepts a LAS body up to 4 MiB, requires a
+`GR` curve in GAPI/API over `DEPT`/`DEPTH` in feet, and returns the metrics,
+per-50-ft interval counts, aligned `[depth, reference, candidate]` samples, an
+embedded scan crop and provenance. The `task_id` query parameter defaults to
+`wvges-4700101200-gr`; use `?task_id=wvges-4700100668-gr` or
+`?task_id=wvges-4700101200-gr-deep` for the other windows. `review_order`
+indexes flagged entries in the depth-ordered `windows` array, starting at zero,
+most flagged positions first, shallower first on ties.
+
+## Advisory Nexus review
+
+Select **Grid filtered** on 4700101200. At 1,884.5 ft, two traces are visible. The candidate reads 72.85 GAPI and the reference 252.80, just beyond the printed scale. Nexus favors the candidate in both views. Consistency alone cannot tell us which trace is gamma ray. The reviewer gets the crop, both readings and a reason to check; the model never changes the score.
+
+For each of the four method/well pairs, we selected the largest absolute disagreement after scoring. Nexus saw a 600 × 300 crop and two marked alternatives with no indication of which was the reference. We repeated each request with a synthetic horizontal flip and redrawn labels. Nexus followed the same physical feature in all four pairs; three favored the reference, one the candidate. This is a position check on four selected disagreements, not an accuracy estimate or eight independent trials. The header reviews are also suggestions: one even lists DEPTHS as a curve.
+
+The offline demo replays [recorded observations and receipts](data/wvges/reviews/README.md) from `auto` → `deepseek-v4p1-flash-1214-ultrafast`. Ten completed requests (two headers and eight crops) reported 9,086 tokens and $0.008049435 total in provider usage. A separate 1,200-token-limit attempt returned no answer and reported $0.00205077. These are recorded API usage values, not an invoice, total build spend or a savings claim. See the [reviews README](data/wvges/reviews/README.md) for replay commands, the synthetic-mirror protocol and the route-guard history.
 
 ## Data
 
-The initial samples are small paired WVGES files:
+Small paired WVGES files only:
 
 | API | Scan | Reference LAS | Status |
 | --- | --- | --- | --- |
-| 4700100668 | `4700100668dgc1.tif` | `4700100668dlog_gdcti.las` | promising overlay research; windows not verified |
-| 4700101200 | `4700101200gdct.tif` | `4700101200dlog_gdc.las` | readable candidate; windows not verified |
+| 4700100668 | `4700100668dgc1.tif` | `4700100668dlog_gdcti.las` | visually verified GR window 100–600 ft; dense grid |
+| 4700101200 | `4700101200gdct.tif` | `4700101200dlog_gdc.las` | verified GR windows 1,400–1,900 and 2,000–2,500 ft |
 
-Reproduction is permitted with acknowledgement to the West Virginia Geological and Economic Survey. See `data/wvges/README.md`.
-
-Do not use ROGII competition data in this project.
+Reproduction is permitted with acknowledgement to the West Virginia Geological
+and Economic Survey. See [`data/wvges/README.md`](data/wvges/README.md) for the
+source URLs, file manifest and usage rules. Do not use ROGII competition data in
+this project.
 
 ## Integrity rules
 
@@ -94,31 +159,29 @@ Do not use ROGII competition data in this project.
 - Draft tasks must stay labeled draft until scan/depth registration is visually verified.
 - Prior-art reuse must preserve licenses. In particular, do not copy pyLogDigitizer code unless the AGPL implications are intentional.
 
+## Limits
+
+- Absolute scoring needs a calibrated, paired reference. Three public gamma-ray windows on two wells cannot establish generalization.
+- The registration is approximate — checked visually against the printed rules, not pixel-level ground truth.
+- Inkwell does not claim speed or cost savings, and cannot score unpaired logs.
+- The tracer is a demo subject, not the product; there is no CLI, leaderboard or production LAS export yet.
+
+## Design lineage
+
+Devin assisted with the scoring code, scan calibration, web interface, tests, evaluation and documentation during the buildathon. The recorded Fireworks Nexus image calls are advisory runtime evidence, distinct from coding-agent usage.
+
+We adapted design patterns from earlier work: Tieout’s shared discrepancy record, SolderSight’s crop-level inspection and positive/negative controls, and Civicord’s source-linked evidence. The well-log implementation, calibrations and scan comparisons are specific to Inkwell. No code or private datasets from those projects were copied. The WVGES reference is used for scoring and post-score review, never as a tracer input.
+
 ## Prior art
 
-Inkwell is designed as evaluation/audit infrastructure, not as a claim that semi-automatic digitization is new. Relevant prior art includes pyLogDigitizer, LogDigitizer, Hydrohistorian, VeerNet/EarthScan, WellLogBench, NeuraLog, NthDS/Nspect, and other commercial digitization tools.
+[NeuraLog](https://www.neuralog.com/well-log-digitizing-software-neuralog/) already offers raster overlays and quality checks. [Hydrohistorian](https://hydrohistorian.com/static/data/releases/gw/digitizer-benchmark.md) already reports error, lag and coverage against paired LAS data. Inkwell puts two methods on the same public inputs, lets a reviewer inspect and upload a candidate against a fixed reference, and exports the evidence behind that comparison. It includes off-scale reference readings in the comparison and reports their count. Hydrohistorian excludes those readings from its errors, so the numbers are not directly comparable. The [WVGES files](https://downloads.wvgs.wvnet.edu/) are references, not guaranteed ground truth.
 
-## Hackathon posture
+Inkwell is designed as evaluation/audit infrastructure, not as a claim that
+semi-automatic digitization is new. Relevant prior art includes pyLogDigitizer,
+LogDigitizer, Hydrohistorian, VeerNet/EarthScan, WellLogBench, NeuraLog,
+NthDS/Nspect, and other commercial digitization tools.
 
-Target: Fireworks Ultra-fast Buildathon, Indie track, open-weight-only model category.
+## License
 
-
-## Fireworks Nexus harness handoff
-
-The preferred next development environment is a Nexus-connected coding harness. The repository is intentionally small and dependency-light so the harness can start quickly.
-
-Recommended order of work:
-
-1. **Verify Nexus vision routing.** Run `scripts/nexus_vision_spike.py` with `FIREWORKS_API_KEY` available. Record the actual `response.model`; do not assume `auto` selected a vision-capable model.
-2. **Prove the deterministic benchmark before adding ML.** Wire controlled bad candidates — depth shift, inverted scale, noise, missing segments, hallucinated off-scale values — into the UI and show the metrics moving as expected.
-3. **Verify one scan/LAS window visually.** Build the smallest overlay/calibration tool needed to promote one WVGES task from `draft` to `verified`.
-4. **Export an audit report.** Include scan/window evidence, metrics, provenance, and Nexus receipts.
-5. **Only then implement the deterministic tracer baseline.** It is a demo subject for Inkwell, not the product itself.
-
-Useful first harness prompt:
-
-```text
-Read AGENTS.md and README.md first. Run the existing tests. Then verify the Nexus vision spike and report the exact served model before changing architecture. Preserve the project boundary: Inkwell is an audit/benchmark harness, not a full automatic tracer.
-```
-
-For open-weight-only submission posture, run `nexus auto --providers fireworks` before development and runtime testing. If Nexus serves a closed model despite that setting, stop and surface the discrepancy rather than silently continuing.
+MIT. Scan and reference data remain courtesy of the West Virginia Geological and
+Economic Survey, reproduced with acknowledgement.

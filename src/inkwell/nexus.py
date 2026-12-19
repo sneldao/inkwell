@@ -1,3 +1,5 @@
+"""Minimal Nexus/OpenAI-compatible client with route guard and usage receipts."""
+
 from __future__ import annotations
 
 import base64
@@ -16,6 +18,24 @@ class NexusConfigError(RuntimeError):
     pass
 
 
+def is_fireworks_route(model: str | None) -> bool:
+    """Nexus can return a bare serving ID or a Fireworks catalog path."""
+    route = (model or "").lower()
+    for prefix in ("accounts/fireworks/models/", "accounts/fireworks/routers/"):
+        if route.startswith(prefix):
+            route = route[len(prefix):]
+            break
+    return route in {
+        "deepseek-v4p1-flash-1214-ultrafast",
+        "deepseek-v4p1-flash-1214",
+        "deepseek-v4p1-flash",
+        "kimi-k3",
+        "kimi-k3-ultrafast",
+        "glm-5p3-flash",
+        "glm-5p3-flash-ultrafast",
+    }
+
+
 @dataclass
 class NexusReceipt:
     requested_model: str
@@ -26,6 +46,9 @@ class NexusReceipt:
     total_tokens: int | None
     estimated_cost_usd: float | None
     image_attached: bool
+    reported_cost_usd: float | None = None
+    reasoning_tokens: int | None = None
+    finish_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -51,7 +74,7 @@ class NexusClient:
             raise NexusConfigError(
                 "FIREWORKS_API_KEY is not set. Run `nexus login` and export the key first."
             )
-        self.client = OpenAI(api_key=key, base_url=base_url)
+        self.client = OpenAI(api_key=key, base_url=base_url, max_retries=0)
         self.model = model
         self.input_cost_per_million = input_cost_per_million
         self.output_cost_per_million = output_cost_per_million
@@ -69,7 +92,7 @@ class NexusClient:
         self,
         prompt: str,
         image_path: str | Path | None = None,
-        max_tokens: int = 1200,
+        max_tokens: int = 4096,
     ) -> tuple[dict[str, Any], NexusReceipt, str]:
         content: list[dict[str, Any]] = [
             {
@@ -86,14 +109,31 @@ class NexusClient:
             messages=[{"role": "user", "content": content}],
             temperature=0,
             max_tokens=max_tokens,
+            reasoning_effort="low",
+            response_format={"type": "json_object"},
+            extra_headers={"x-nexus-providers": "fireworks"},
         )
         latency_ms = (time.perf_counter() - started) * 1000
+
+        served = getattr(response, "model", None)
+        if not is_fireworks_route(served):
+            raise NexusConfigError(
+                f"Unverified Nexus route: {served!r}. Stop and inspect the served model."
+            )
+
+        finish = getattr(response.choices[0], "finish_reason", None)
+        if finish == "length":
+            raise ValueError(
+                f"served model {served!r} reached its token limit before completion"
+            )
 
         text = response.choices[0].message.content or ""
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise ValueError(f"model did not return valid JSON: {text[:500]}") from exc
+            raise ValueError(f"served model {served!r} did not return valid JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError(f"served model {served!r} did not return a JSON object")
 
         usage = getattr(response, "usage", None)
         prompt_tokens = getattr(usage, "prompt_tokens", None)
@@ -108,12 +148,17 @@ class NexusClient:
 
         receipt = NexusReceipt(
             requested_model=self.model,
-            served_model=getattr(response, "model", None),
+            served_model=served,
             latency_ms=latency_ms,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
             estimated_cost_usd=estimated_cost,
             image_attached=image_path is not None,
+            reported_cost_usd=getattr(usage, "cost", None),
+            reasoning_tokens=getattr(
+                getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None
+            ),
+            finish_reason=finish,
         )
         return parsed, receipt, text

@@ -1,0 +1,30 @@
+{
+  "task_id": "wvges-4700101200-gr",
+  "candidate_sha256": "7044f5008e807c175a1da59dcd1428ebe55193ea923e1c83163ce26fd6a2a2e1",
+  "sources": {
+    "scan_sha256": "3a9c7665ab676d4e3bf6997caf5fe9d2f75944c6810d5efe82629bf7005ba151",
+    "reference_sha256": "61047f1af2216e1d49efe12c8ae37f776b7147301b80142fe9ef49da5c0bdb22",
+    "calibration_sha256": "7c94fc8ea00db4a963c459373567878c2ceffe7d0cce165e692fabf34e200c40"
+  },
+  "depth_ft": 1639.0,
+  "reference_marker": "B",
+  "image_sha256": "ff7487704dfe104df79d200b7c0c43f470497c7e6d9860227441c98dc57a2099",
+  "synthetic_mirror": true,
+  "parsed": {
+    "selection": "B",
+    "observation": "Ring B sits on a thick, continuous, wiggly black ink trace running vertically, while ring A lies in a mostly blank area with only faint specks."
+  },
+  "receipt": {
+    "requested_model": "auto",
+    "served_model": "deepseek-v4p1-flash-1214-ultrafast",
+    "latency_ms": 1140.4578750371002,
+    "prompt_tokens": 387,
+    "completion_tokens": 187,
+    "total_tokens": 574,
+    "estimated_cost_usd": null,
+    "image_attached": true,
+    "reported_cost_usd": 0.000405045,
+    "reasoning_tokens": 141,
+    "finish_reason": "stop"
+  }
+}

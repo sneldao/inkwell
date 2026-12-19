@@ -1,0 +1,31 @@
+{
+  "image_sha256": "58849a122be8df10c9cc43cb8559613c08fa51132cd199ef249c1f799d2a9552",
+  "parsed": {
+    "curve_names": [
+      "CALIPER",
+      "GAMMA RAY",
+      "BULK DENSITY",
+      "CORRECTION",
+      "DEPTHS"
+    ],
+    "depth_labels": [
+      100,
+      200
+    ],
+    "image_quality": "On the left track, the plotted trace is faint and close to the grid, so a human should inspect whether the CALIPER and GAMMA RAY curves overlap or only one is visible.",
+    "confidence": "medium"
+  },
+  "receipt": {
+    "requested_model": "auto",
+    "served_model": "deepseek-v4p1-flash-1214-ultrafast",
+    "latency_ms": 2682.5879579992034,
+    "prompt_tokens": 940,
+    "completion_tokens": 1300,
+    "total_tokens": 2240,
+    "estimated_cost_usd": null,
+    "image_attached": true,
+    "reported_cost_usd": 0.00229221,
+    "reasoning_tokens": 1211,
+    "finish_reason": "stop"
+  }
+}

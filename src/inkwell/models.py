@@ -1,3 +1,5 @@
+"""Depth-indexed curve container shared by scoring and audit code."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -27,21 +29,6 @@ class CurveSeries:
         order = np.argsort(self.depth)
         self.depth = self.depth[order]
         self.values = self.values[order]
-
-    @classmethod
-    def from_arrays(
-        cls,
-        depth: list[float] | np.ndarray,
-        values: list[float] | np.ndarray,
-        mnemonic: str,
-        unit: str | None = None,
-    ) -> CurveSeries:
-        return cls(
-            depth=np.asarray(depth, dtype=float),
-            values=np.asarray(values, dtype=float),
-            mnemonic=mnemonic,
-            unit=unit,
-        )
 
     def finite_mask(self) -> np.ndarray:
         return np.isfinite(self.depth) & np.isfinite(self.values)

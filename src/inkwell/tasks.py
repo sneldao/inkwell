@@ -1,15 +1,19 @@
+"""Verified window manifests: calibration, provenance and depth anchors."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class TrackSpec(BaseModel):
     x_left_px: int | None = None
     x_right_px: int | None = None
+    x_drift_px: int = 0
+    depth_anchors: list[tuple[float, int]] = Field(default_factory=list)
     scale_min: float | None = None
     scale_max: float | None = None
     scale_type: Literal["linear", "log"] = "linear"
@@ -35,6 +39,29 @@ class TaskManifest(BaseModel):
     track: TrackSpec = Field(default_factory=TrackSpec)
     provenance: Provenance
     notes: str = ""
+
+    @model_validator(mode="after")
+    def require_registration(self) -> TaskManifest:
+        if self.status == "verified":
+            track = self.track
+            anchors = track.depth_anchors
+            if not (
+                len(anchors) >= 2
+                and anchors[0][0] == self.depth_start_ft
+                and anchors[-1][0] == self.depth_stop_ft
+                and all(
+                    a < b and y < z
+                    for (a, y), (b, z) in zip(anchors, anchors[1:], strict=False)
+                )
+                and track.x_left_px is not None
+                and track.x_right_px is not None
+                and track.x_left_px < track.x_right_px
+                and track.scale_min is not None
+                and track.scale_max is not None
+                and track.scale_min < track.scale_max
+            ):
+                raise ValueError("verified tasks require a calibrated track and depth anchors")
+        return self
 
 
 class TaskFile(BaseModel):

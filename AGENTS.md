@@ -20,11 +20,23 @@ Do not turn the project into a full automatic tracer as the main promise. A smal
 ## Commands
 
 ```bash
-uv sync --extra dev
-uv run pytest
-uv run ruff check src tests scripts
-uv run uvicorn inkwell.app:app --reload --port 8000
+uv sync --frozen --extra dev
+uv run --frozen python scripts/check_review.py
+uv run --frozen python scripts/verify_export.py REPORT.json --las CANDIDATE.las
+uv run --frozen --extra dev pytest -q
+uv run --frozen --extra dev ruff check src tests scripts
+uv run --frozen uvicorn inkwell.app:app --host 127.0.0.1 --port 8000
 ```
+
+## Docs map
+
+- `README.md` — project overview, quickstart, measured evidence, limits
+- `JUDGE.md` — key-free judge replay and additional-window check
+- `DEMO.md` — four-minute live walkthrough
+- `REVIEW.md` — reviewer pilot protocol (no participants yet)
+- `data/wvges/README.md` — data manifest and usage rules
+- `data/wvges/reviews/README.md` — recorded advisory reviews and replay commands
+- `data/wvges/check-protocol.md` — frozen protocol; do not edit
 
 ## Disk constraints
 
@@ -32,27 +44,17 @@ This Mac is disk constrained. Keep sample data targeted. Do not download bulk WV
 
 ## Current verified state
 
-As of the initial scaffold commit:
+- Three visually checked, approximately calibrated public GR windows: 4700101200 (1,400–1,900 and 2,000–2,500 ft) and 4700100668 (100–600 ft). No independent holdout well. See `JUDGE.md` for the key-free replay and the frozen additional-window protocol.
+- Two scan-only demo methods and six synthetic controls. The UI and exported report share the scoring evidence. Nexus header and original/mirrored advisory reviews replay offline.
+- 2026-12-19: 44 tests passed in an ephemeral Daytona Linux sandbox, including the key-free exported-audit verifier (`scripts/verify_export.py`). Desktop and mobile checks also ran remotely. No permanent deployment is implied.
 
-- `uv run pytest -q`: 6 passed
-- `uv run ruff check src tests scripts`: passed
-- FastAPI test-client smoke checks passed for `/`, `/api/health`, `/api/tasks`, `/api/inventory`, and `/api/score/smoke`
-- real WVGES LAS loading passed for both initial GR curves
-- synthetic scoring detects the controlled 5 ft depth shift correctly
-- the temporary local uvicorn server was stopped after verification
+## Operating constraints
+
+Keep heavy processing, dependency installs, tests and browser automation off the constrained Mac. Use an isolated, short-lived remote sandbox via Daytona CLI. Transfer only explicit project files, public fixtures and curated receipts, never the working directory wholesale, credentials or private strategy notes. Do not start a local browser or server. Prefer frozen dependency resolution. Use the commands above in the remote workspace.
 
 ## Fireworks Nexus harness handoff
 
-The user prefers that most subsequent development happen in a Fireworks Nexus-connected coding harness. Preserve this boundary: Inkwell is an audit/benchmark harness, not a full automatic tracer.
-
-Work in this order:
-
-1. Run the tests before changing anything.
-2. Verify that Nexus `model="auto"` accepts image inputs and returns a vision-capable `response.model` on the user's account. Record the exact model and error/output in the repo or session notes.
-3. Generate controlled bad candidate LAS curves and prove metrics move in the expected direction.
-4. Build the smallest overlay/calibration workflow needed to verify one scan/LAS window visually and promote one task from `draft` to `verified`.
-5. Add audit-report export with deterministic evidence plus Nexus receipts.
-6. Only then implement the deterministic tracer baseline as a demo subject.
+The user prefers subsequent development in a Nexus-connected coding harness. Record actual contributions and verification. Runtime receipts alone are not evidence of coding-agent use. Keep the deterministic score independent of all model responses.
 
 Use `nexus auto --providers fireworks` for open-weight-only posture. If a runtime response reports a closed served model despite that setting, stop and surface the discrepancy rather than silently continuing.
 

@@ -1,0 +1,30 @@
+{
+  "task_id": "wvges-4700100668-gr",
+  "candidate_sha256": "c6d7f614f2b124428a1239181e45ea43997a2722da569eca11399ef10f072f12",
+  "sources": {
+    "scan_sha256": "3834ca2bcac2901e897b731ef45f1333e9d24ec60445132ff9640333ddc536b2",
+    "reference_sha256": "019402851d232e19a4691b152000d38d5acd3e1c5c2c8ed8b2ffca082f91428f",
+    "calibration_sha256": "bb6326328ea2ff657895a5bf40e0d260907e7d1266283fbe3e2aea1b7556f3ce"
+  },
+  "depth_ft": 259.75,
+  "reference_marker": "B",
+  "image_sha256": "68aa0eebf09b16050d5eeb6d12c5b756596ec6390db55b92dc8c172c2e2cc6b2",
+  "synthetic_mirror": true,
+  "parsed": {
+    "selection": "B",
+    "observation": "Ring B is centered on the thick, continuous wavy black curve, while ring A is centered on a small isolated dot along a horizontal dashed line."
+  },
+  "receipt": {
+    "requested_model": "auto",
+    "served_model": "deepseek-v4p1-flash-1214-ultrafast",
+    "latency_ms": 970.3448329819366,
+    "prompt_tokens": 387,
+    "completion_tokens": 184,
+    "total_tokens": 571,
+    "estimated_cost_usd": null,
+    "image_attached": true,
+    "reported_cost_usd": 0.000400545,
+    "reasoning_tokens": 141,
+    "finish_reason": "stop"
+  }
+}

@@ -1,6 +1,7 @@
+"""LAS curve loading with explicit null handling."""
+
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 import lasio
@@ -27,15 +28,3 @@ def load_las_curve(path: str | Path, mnemonic: str) -> CurveSeries:
         values[np.isclose(values, float(null_value), equal_nan=False)] = np.nan
 
     return CurveSeries(depth=depth, values=values, mnemonic=curve.mnemonic, unit=curve.unit or None)
-
-
-def write_curve_csv(series: CurveSeries, path: str | Path) -> Path:
-    """Write a simple depth,value CSV for candidate-curve interchange."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["depth", series.mnemonic])
-        for depth, value in zip(series.depth, series.values, strict=True):
-            writer.writerow([depth, "" if not np.isfinite(value) else value])
-    return path

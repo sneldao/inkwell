@@ -1,3 +1,5 @@
+"""Deterministic curve-space scoring on the reference depth lattice."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -27,7 +29,7 @@ def _interp_clean(series: CurveSeries, grid: np.ndarray) -> np.ndarray:
     """
     out = np.full_like(grid, np.nan, dtype=float)
     valid_indices = np.flatnonzero(series.finite_mask())
-    if len(valid_indices) < 2:
+    if not len(valid_indices):
         return out
 
     nominal_step = series.median_step
@@ -45,29 +47,28 @@ def _interp_clean(series: CurveSeries, grid: np.ndarray) -> np.ndarray:
     groups.append(current)
 
     for group in groups:
-        if len(group) < 2:
-            continue
         idx = np.asarray(group, dtype=int)
         x = series.depth[idx]
         y = series.values[idx]
-        inside = (grid >= x[0]) & (grid <= x[-1])
+        inside = slice(grid.searchsorted(x[0]), grid.searchsorted(x[-1], side="right"))
         out[inside] = np.interp(grid[inside], x, y)
     return out
 
 
-def _common_grid(reference: CurveSeries, candidate: CurveSeries) -> tuple[np.ndarray, float]:
-    start = max(float(np.nanmin(reference.depth)), float(np.nanmin(candidate.depth)))
-    stop = min(float(np.nanmax(reference.depth)), float(np.nanmax(candidate.depth)))
-    if not stop > start:
+def align_curves(
+    reference: CurveSeries, candidate: CurveSeries
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Keep the full scoring window, including candidate omissions at either edge."""
+    start, stop = reference.depth[[0, -1]]
+    if candidate.depth[0] > stop or candidate.depth[-1] < start:
         raise ValueError("reference and candidate depth ranges do not overlap")
 
     step = reference.median_step
     if not np.isfinite(step) or step <= 0:
         raise ValueError("reference depth step must be positive")
     count = int(np.floor((stop - start) / step)) + 1
-    if count < 3:
-        raise ValueError("overlap contains fewer than three reference samples")
-    return start + np.arange(count) * step, step
+    grid = start + np.arange(count) * step
+    return grid, _interp_clean(reference, grid), _interp_clean(candidate, grid), step
 
 
 def _pearson(x: np.ndarray, y: np.ndarray) -> float | None:
@@ -100,9 +101,7 @@ def compare_curves(
     `best_lag_depth` is the constant amount added to candidate depths that maximizes
     correlation. Positive means the candidate depths needed to increase.
     """
-    grid, step = _common_grid(reference, candidate)
-    ref = _interp_clean(reference, grid)
-    cand = _interp_clean(candidate, grid)
+    grid, ref, cand, step = align_curves(reference, candidate)
 
     ref_valid = np.isfinite(ref)
     cand_valid = np.isfinite(cand)
@@ -115,7 +114,7 @@ def compare_curves(
     rmse = float(np.sqrt(np.mean(error**2)))
     span = scale.span if scale and scale.span > 0 else float(np.nanmax(ref) - np.nanmin(ref))
     if not np.isfinite(span) or span <= 0:
-        span = float("nan")
+        span = None
 
     missing_candidate = ref_valid & ~cand_valid
     hallucinated = cand_valid & ~ref_valid
@@ -123,13 +122,10 @@ def compare_curves(
     best_lag = 0
     best_corr = -2.0
     for lag in range(-max_lag_samples, max_lag_samples + 1):
-        shifted = CurveSeries(
-            depth=candidate.depth + lag * step,
-            values=candidate.values,
-            mnemonic=candidate.mnemonic,
-            unit=candidate.unit,
-        )
-        shifted_values = _interp_clean(shifted, grid)
+        shifted_values = _interp_clean(candidate, grid - lag * step) if lag else cand
+        # A few surviving points at the edge must not win the lag search.
+        if (ref_valid & np.isfinite(shifted_values)).sum() < 0.9 * both.sum():
+            continue
         corr = _pearson(ref, shifted_values)
         closer_tie = corr == best_corr and abs(lag) < abs(best_lag)
         if corr is not None and (corr > best_corr or closer_tie):
@@ -155,7 +151,7 @@ def compare_curves(
         "within_2pct_scale": float(np.mean(np.abs(error) <= 0.02 * span)) if span else None,
         "within_5pct_scale": float(np.mean(np.abs(error) <= 0.05 * span)) if span else None,
         "pearson_r": _pearson(ref, cand),
-        "best_lag_depth": float(best_lag * step),
+        "best_lag_depth": None if best_corr < -1 else float(best_lag * step),
         "pearson_r_after_lag": None if best_corr < -1 else float(best_corr),
     }
     return result
