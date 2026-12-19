@@ -65,8 +65,9 @@ submission_id,attempt_id,reviewer_id,role,order,well,condition,elapsed_seconds,c
 
 1. Use the two original windows. Provide the same public scan, reference LAS,
    0.25 ft sample spacing, printed scale, extent, calibration and two candidate
-   LAS files in either condition. Use the files listed in [the README](README.md)
-   and `web/static/scan-only{,-668}.las`, `web/static/grid-filtered{,-668}.las`.
+   LAS files in either condition. Use the public windows described in
+   [the evidence guide](docs/evidence.md) and `web/static/scan-only{,-668}.las`,
+   `web/static/grid-filtered{,-668}.las`.
    The `-668` suffix is for the shallow well. Distinguish the files, but do not
    tell the reviewer which is expected to perform better.
 2. In the usual-workflow condition, let reviewers use their normal LAS and

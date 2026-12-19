@@ -31,7 +31,12 @@ uv run --frozen uvicorn inkwell.app:app --host 127.0.0.1 --port 8000
 
 ## Docs map
 
-- `README.md` — project overview, quickstart, measured evidence, limits
+- `README.md` — concise project overview, quickstart and documentation entry point
+- `docs/README.md` — organized documentation index
+- `docs/evidence.md` — measured evidence, scoring methodology, advisory-review evidence and data provenance
+- `docs/verification.md` — offline verification and reproduction commands
+- `docs/product-tour.md` — hosted-product detail and evidence captures
+- `docs/project.md` — repository structure, integrity rules, limits, disclosure and prior art
 - `JUDGE.md` — key-free judge replay and additional-window check
 - `DEMO.md` — four-minute live walkthrough
 - `REVIEW.md` — reviewer study protocol (hosted study + matched-task protocol; no participant results yet)
