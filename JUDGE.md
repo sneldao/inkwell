@@ -7,6 +7,11 @@ what evidence would you send?
 
 ## Reproduce the evidence
 
+A hosted static replay of the same precomputed public examples is at
+<https://inkwell.persidian.com/> (public demonstration) and
+<https://inkwell.persidian.com/review/> (independent reviewer pilot). The steps
+below reproduce the evidence locally from the repository.
+
 From the repository root in a clean environment with Python 3.11+ and `uv`:
 
 ```bash

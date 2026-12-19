@@ -53,6 +53,8 @@ async function runLoad(work) {
 
 const $ = sel => document.querySelector(sel);
 const taskQuery = id => `?task_id=${encodeURIComponent(id)}`;
+const taskSuffix = id =>
+  id.endsWith('-deep') ? '-deep' : id === 'wvges-4700100668-gr' ? '-668' : '';
 
 /* ---------- projection (manifest calibration) ---------- */
 
@@ -820,11 +822,7 @@ function displayReport(report) {
 
 async function loadWell() {
   const id = $('#well').value;
-  const suffix = id.endsWith('-deep')
-    ? '-deep'
-    : id === 'wvges-4700100668-gr'
-      ? '-668'
-      : '';
+  const suffix = taskSuffix(id);
   const method = state.report?.candidate.method === 'grid-filtered-v1' ? 1 : 0;
   const next = await Promise.all(
     ['scan-only', 'grid-filtered'].map(async stem => {
@@ -864,10 +862,15 @@ function renderAll() {
   );
   const download = report.candidate.download;
   $('#download-las').hidden = !(report.candidate.case || download);
+  const demoCandidate = window.INKWELL_DEMO && report.candidate.case
+    ? `/static/synthetic/${report.candidate.case}${taskSuffix(report.task.task_id)}.las`
+    : null;
   $('#download-las').href = download
     ? download
-    : `/api/candidate/${report.candidate.case}` +
-      taskQuery(report.task.task_id);
+    : demoCandidate
+      ? demoCandidate
+      : `/api/candidate/${report.candidate.case}` +
+        taskQuery(report.task.task_id);
   $('#error').hidden = true;
   clearReadout();
   renderComparison();
@@ -1115,6 +1118,10 @@ function exportReport() {
 /* ---------- boot ---------- */
 
 function boot() {
+  if (window.INKWELL_DEMO) {
+    const upload = document.querySelector('.upload');
+    if (upload) upload.hidden = true;
+  }
   const buttons = $('#case-buttons');
   for (const c of CASES) {
     const b = document.createElement('button');

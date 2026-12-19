@@ -20,6 +20,13 @@ Inkwell helps subsurface data teams decide which digitizer to trust before order
 
 *Advisory second opinion at 1,884.5 ft: Nexus favors the candidate in both the original and synthetic-mirror crops. The model never changes the score.*
 
+## Hosted demonstration
+
+- **Public product demonstration:** <https://inkwell.persidian.com/> — static replay of precomputed public WVGES examples. No account, install, API key or upload is required.
+- **Independent reviewer pilot:** <https://inkwell.persidian.com/review/> — the [reviewer protocol](REVIEW.md) workflow; no answer, performance headline or conclusion is shown before you begin.
+
+The hosted site runs deterministic scoring during the build and serves frozen JSON; it makes no live model calls and accepts no uploads. The full FastAPI application remains in this repository for upload scoring and live runs.
+
 ## Try the decision in a minute
 
 1. Select **4700100668**, then **Scan baseline**. At 351 ft, turn off the colored overlays. Notice where the orange candidate had followed a printed rule.
@@ -82,6 +89,7 @@ LAS, scan calibration or the trustworthiness of the scoring inputs.
 | `data/wvges/` | Public WVGES scans, references, previews, frozen protocol and recorded reviews |
 | `tests/` | Pytest suite covering scoring, API, replay and the export verifier |
 | `docs/screenshots/` | Sanitized captures of the running application used in this README |
+| `web/review/` | Independent reviewer-pilot front end served at `/review/` |
 
 ## Measured evidence
 

@@ -673,3 +673,14 @@ button:focus-visible, a:focus-visible, label:focus-within {
   #brief p { font-size: 10pt; }
   .handoff-table { font-size: 9pt; }
 }
+
+/* ---------- hosted static demonstration ---------- */
+.demo-banner {
+  margin: 0;
+  padding: 0.55rem 1.5rem;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+.demo-banner strong { color: var(--teal); }

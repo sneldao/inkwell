@@ -23,6 +23,7 @@ Do not turn the project into a full automatic tracer as the main promise. A smal
 uv sync --frozen --extra dev
 uv run --frozen python scripts/check_review.py
 uv run --frozen python scripts/verify_export.py REPORT.json --las CANDIDATE.las --verify-las
+uv run --frozen python scripts/build_static.py --out dist
 uv run --frozen --extra dev pytest -q
 uv run --frozen --extra dev ruff check src tests scripts
 uv run --frozen uvicorn inkwell.app:app --host 127.0.0.1 --port 8000
@@ -46,7 +47,8 @@ This Mac is disk constrained. Keep sample data targeted. Do not download bulk WV
 
 - Three visually checked, approximately calibrated public GR windows: 4700101200 (1,400–1,900 and 2,000–2,500 ft) and 4700100668 (100–600 ft). No independent holdout well. See `JUDGE.md` for the key-free replay and the frozen additional-window protocol.
 - Two scan-only demo methods and six synthetic controls. The UI and exported report share the scoring evidence. Nexus header and original/mirrored advisory reviews replay offline.
-- 2026-12-19: 82 tests passed in an ephemeral Daytona Linux sandbox, including the key-free exported-audit verifier (`scripts/verify_export.py`) with depth-lattice, derived-metric, comparison and source-data checks. Actual browser-downloaded exports (real candidate, synthetic gap, uploaded LAS) were verified against their LAS files on Daytona; altered evidence failed. Desktop and mobile checks also ran remotely. No permanent deployment is implied.
+- 2026-12-19: 84 tests passed in an ephemeral Daytona Linux sandbox, including the key-free exported-audit verifier (`scripts/verify_export.py`) with depth-lattice, derived-metric, comparison and source-data checks, and the static build (`scripts/build_static.py`). Actual browser-downloaded exports (real candidate, synthetic gap, uploaded LAS) were verified against their LAS files on Daytona; altered evidence failed. Desktop and mobile checks also ran remotely. No permanent deployment is implied.
+- Hosted static demonstration (precomputed public WVGES examples, no uploads or live model calls) deployed to Cloudflare Workers static assets at https://inkwell.persidian.com/ and https://inkwell.persidian.com/review/ (`wrangler.jsonc`).
 
 ## Operating constraints
 

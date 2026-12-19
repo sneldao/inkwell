@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inkwell reviewer pilot</title>
+    <link rel="stylesheet" href="/review/review.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+          <rect x="3" y="2" width="26" height="28" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M8 6v20M24 6v20" stroke="currentColor" stroke-width="0.9" opacity="0.55"/>
+          <path d="M9 8l6 3-4 3 8 4-6 3 5 4" fill="none" stroke="#e8b04b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text">
+          <span class="wordmark">Inkwell</span>
+          <span class="brand-sub">Reviewer pilot</span>
+        </div>
+      </div>
+      <a class="link-btn" href="/">Public demonstration</a>
+    </header>
+
+    <main>
+      <section id="intro" class="intro">
+        <h1>Can you help us evaluate a well-log quality-control workflow?</h1>
+        <p class="lede">
+          Review two digitizations of a public well log and tell us what you would
+          return to the supplier.
+        </p>
+        <p>Approximately 3–5 minutes. No registration or proprietary data required.</p>
+        <div class="card">
+          <h2>What you will do</h2>
+          <ol>
+            <li>You get one public scan window and two candidate digitizations, labeled A and B.</li>
+            <li>Use the scan, the reference LAS and the comparison tools provided.</li>
+            <li>
+              Answer: which file returns more readings within ±12.5 GAPI across all
+              requested depths, what is still missing in that file, and name one
+              specific depth and both values you would send back for investigation.
+            </li>
+          </ol>
+          <p class="muted">
+            This is a research protocol, not a benchmark. No participant results have
+            been collected yet. Your answers stay in your browser until you download
+            the response CSV.
+          </p>
+          <label class="field" for="role">
+            Your role (optional)
+            <select id="role">
+              <option value="prefer-not-to-say">Prefer not to say</option>
+              <option value="geoscientist">Geoscientist / petrophysicist</option>
+              <option value="data-manager">Subsurface data manager</option>
+              <option value="engineer">Engineer</option>
+              <option value="researcher">Researcher / student</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <button id="begin" class="primary" type="button">Begin review</button>
+        </div>
+        <p class="attribution">
+          Scans and reference logs courtesy of the West Virginia Geological and
+          Economic Survey, reproduced with acknowledgement.
+        </p>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <div class="task-head">
+          <h1 id="well-title">Reviewing a public well log</h1>
+          <p class="timer mono" id="timer" aria-live="off">00:00</p>
+        </div>
+        <div class="task-box">
+          <p>
+            <strong>Your task.</strong> Use ±12.5 GAPI as an example tolerance.
+            Which file returns more readings within tolerance across all requested
+            depths? What is still missing in that file? Name one specific depth and
+            both values you would send back for investigation, or identify a missing
+            depth. Do not approve a batch automatically.
+          </p>
+          <p class="downloads">
+            <a id="dl-a" class="link-btn" download>Download candidate A (LAS)</a>
+            <a id="dl-b" class="link-btn" download>Download candidate B (LAS)</a>
+            <a id="dl-ref" class="link-btn" download>Download reference LAS</a>
+            <a id="dl-scan" class="link-btn" download>Download scan TIFF</a>
+          </p>
+          <p class="muted" id="file-note"></p>
+        </div>
+
+        <div class="review-grid">
+          <section class="viewer" aria-label="Scan and candidates">
+            <div class="viewer-controls">
+              <div class="legend">
+                <label><input type="checkbox" id="show-scan" checked /> scan</label>
+                <label><input type="checkbox" id="show-a" checked /> <span class="swatch a"></span>Candidate A</label>
+                <label><input type="checkbox" id="show-b" checked /> <span class="swatch b"></span>Candidate B</label>
+                <label><input type="checkbox" id="show-ref" checked /> <span class="swatch ref"></span>reference</label>
+              </div>
+              <p id="readout" class="readout mono">Move across the plot or use the depth slider.</p>
+            </div>
+            <div id="plot" class="plot" tabindex="0" role="img" aria-label="Public scan with candidate A and B overlays"></div>
+            <div class="depth-controls">
+              <label for="depth-slider" class="mono">Depth</label>
+              <input id="depth-slider" type="range" min="0" max="2000" step="1" value="1000" />
+              <button id="prev-depth" class="link-btn" type="button" aria-label="Previous depth">−0.25 ft</button>
+              <button id="next-depth" class="link-btn" type="button" aria-label="Next depth">+0.25 ft</button>
+            </div>
+          </section>
+
+          <aside class="side">
+            <section class="card" id="analysis-card">
+              <h2>Comparison tools</h2>
+              <p class="muted">
+                Open a summary of all requested depths using the reference. The
+                summary shows both files without labeling which method produced them.
+              </p>
+              <button id="analyze" class="secondary" type="button">Open comparison summary</button>
+              <div id="analysis" hidden></div>
+            </section>
+
+            <form id="response-form" class="card">
+              <h2>Your response</h2>
+              <fieldset>
+                <legend>Which file returns more readings within tolerance?</legend>
+                <label><input type="radio" name="choice" value="A" /> File A</label>
+                <label><input type="radio" name="choice" value="B" /> File B</label>
+                <label><input type="radio" name="choice" value="uncertain" /> Uncertain</label>
+              </fieldset>
+              <label class="field" for="missing-count">
+                How many requested readings are missing in that file?
+                <input id="missing-count" type="number" min="0" step="1" inputmode="numeric" required />
+              </label>
+              <label class="field" for="depth-ft">
+                A depth (ft) you would send back for investigation
+                <input id="depth-ft" type="number" step="0.25" inputmode="decimal" required />
+              </label>
+              <div class="two-up">
+                <label class="field" for="ref-gapi">
+                  Reference value (GAPI)
+                  <input id="ref-gapi" type="number" step="0.01" inputmode="decimal" required />
+                </label>
+                <label class="field" for="cand-gapi">
+                  Candidate value (GAPI; leave blank if missing)
+                  <input id="cand-gapi" type="number" step="0.01" inputmode="decimal" />
+                </label>
+              </div>
+              <label class="field" for="assistance">
+                Did you need help understanding a term or control?
+                <select id="assistance">
+                  <option value="none">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </label>
+              <label class="field" for="assistance-note">
+                If yes, what needed explaining? (optional)
+                <input id="assistance-note" type="text" />
+              </label>
+              <label class="field" for="reason">
+                Why did you choose that file, and what would you send back?
+                <textarea id="reason" rows="3" required></textarea>
+              </label>
+              <p id="form-error" class="error" role="alert" hidden></p>
+              <button class="primary" type="submit">Finish review</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <section id="result" class="result" hidden>
+        <h1>Thank you — your response is ready</h1>
+        <div id="result-summary" class="card"></div>
+        <div class="result-actions">
+          <button id="download-csv" class="primary" type="button">Download response CSV</button>
+          <button id="copy-csv" class="secondary" type="button">Copy CSV</button>
+          <button id="restart" class="link-btn" type="button">Review another well</button>
+        </div>
+        <p class="muted" id="result-note"></p>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      Scans and reference data: <strong>West Virginia Geological and Economic
+      Survey</strong>, reproduced with acknowledgement. Responses stay in your
+      browser; nothing is uploaded by this page.
+    </footer>
+    <script src="/review/review.js"></script>
+  </body>
+</html>

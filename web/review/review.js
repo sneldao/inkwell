@@ -1,0 +1,595 @@
+'use strict';
+
+const $ = sel => document.querySelector(sel);
+const COLORS = { a: '#c1440e', b: '#1d4ed8', ref: '#12756e' };
+const CSV_COLUMNS = [
+  'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
+  'completed', 'choice', 'missing_count', 'depth_ft', 'reference_gapi',
+  'candidate_gapi', 'assistance', 'reason',
+];
+
+const state = {
+  data: null,
+  answer: null,
+  well: null,
+  mapping: { A: 'candidate_1', B: 'candidate_2' },
+  reviewerId: null,
+  startedAt: null,
+  timerId: null,
+  cursor: 0,
+  show: { scan: true, a: true, b: true, ref: true },
+  csv: '',
+};
+
+const fmt = x => (x === null || x === undefined ? '—' : Number(x).toFixed(2));
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+function sampleIndex(z) {
+  const w = state.well;
+  return clamp(
+    Math.round((z - w.depth_start_ft) / w.depth_step),
+    0,
+    w.samples.depths.length - 1
+  );
+}
+
+function nearestIndex(z) {
+  const w = state.well;
+  const i = sampleIndex(z);
+  const d = w.samples.depths;
+  if (i > 0 && Math.abs(d[i - 1] - z) < Math.abs(d[i] - z)) return i - 1;
+  if (i < d.length - 1 && Math.abs(d[i + 1] - z) < Math.abs(d[i] - z)) return i + 1;
+  return i;
+}
+
+function depthToY(z, anchors) {
+  let i = anchors.findIndex(([d], k) => k > 0 && d >= z);
+  if (i < 0) i = anchors.length - 1;
+  const [lo, y0] = anchors[i - 1];
+  const [hi, y1] = anchors[i];
+  return y0 + ((y1 - y0) * (z - lo)) / (hi - lo);
+}
+
+function yToDepth(y, anchors) {
+  let i = anchors.findIndex(([, yy], k) => k > 0 && yy >= y);
+  if (i < 0) i = anchors.length - 1;
+  const [d0, y0] = anchors[i - 1];
+  const [d1, y1] = anchors[i];
+  return d0 + ((d1 - d0) * (y - y0)) / (y1 - y0);
+}
+
+function point(z, v, track, scan) {
+  const a = track.depth_anchors;
+  const i = a.findIndex(([d], k) => k > 0 && d >= z);
+  const [lo, y0] = a[i - 1];
+  const [hi, y1] = a[i];
+  const y = y0 + ((y1 - y0) * (z - lo)) / (hi - lo);
+  const drift = (track.x_drift_px * (y - a[0][1])) / (a.at(-1)[1] - a[0][1]);
+  const x =
+    track.x_left_px + drift +
+    ((track.x_right_px - track.x_left_px) * (v - track.scale_min)) /
+      (track.scale_max - track.scale_min);
+  return [x - scan.x, y - scan.y];
+}
+
+function visibleRange() {
+  const w = state.well;
+  const anchors = w.track.depth_anchors;
+  const span = Math.max(
+    50,
+    Math.min(
+      100,
+      Math.round(
+        (420 * (w.depth_stop_ft - w.depth_start_ft)) /
+          (anchors.at(-1)[1] - anchors[0][1])
+      )
+    )
+  );
+  const z = w.samples.depths[state.cursor];
+  const start = clamp(
+    z - span / 2,
+    w.depth_start_ft,
+    w.depth_stop_ft - span
+  );
+  return [start, start + span];
+}
+
+function status(value, ref, tolerance) {
+  if (value === null) return { label: 'missing', within: false };
+  const delta = Math.abs(value - ref);
+  return {
+    label: delta <= tolerance ? 'within tolerance' : 'outside tolerance',
+    within: delta <= tolerance,
+    delta,
+  };
+}
+
+function curvePath(values) {
+  const w = state.well;
+  const { track, scan } = w;
+  let d = '';
+  let pen = false;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v === null) { pen = false; continue; }
+    const [x, y] = point(w.samples.depths[i], v, track, scan);
+    d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    pen = true;
+  }
+  return d;
+}
+
+const svgNS = 'http://www.w3.org/2000/svg';
+const svgEl = (name, attrs) => {
+  const n = document.createElementNS(svgNS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+};
+
+function renderPlot() {
+  const w = state.well;
+  const { track, scan } = w;
+  const [topZ, botZ] = visibleRange();
+  const yTop = depthToY(topZ, track.depth_anchors) - scan.y;
+  const yBot = depthToY(botZ, track.depth_anchors) - scan.y;
+  const svg = svgEl('svg', {
+    viewBox: `0 ${yTop.toFixed(1)} ${scan.width} ${(yBot - yTop).toFixed(1)}`,
+    preserveAspectRatio: 'xMidYMid meet',
+    role: 'presentation',
+  });
+  const corners = [
+    point(w.depth_start_ft, track.scale_min, track, scan),
+    point(w.depth_start_ft, track.scale_max, track, scan),
+    point(w.depth_stop_ft, track.scale_max, track, scan),
+    point(w.depth_stop_ft, track.scale_min, track, scan),
+  ];
+  const pad = 4;
+  const clip = svgEl('clipPath', { id: 'track-clip' });
+  clip.appendChild(svgEl('polygon', {
+    points: [
+      [corners[0][0] - pad, corners[0][1] - pad],
+      [corners[1][0] + pad, corners[1][1] - pad],
+      [corners[2][0] + pad, corners[2][1] + pad],
+      [corners[3][0] - pad, corners[3][1] + pad],
+    ].map(p => p.join(',')).join(' '),
+  }));
+  svg.appendChild(svgEl('defs', {})).appendChild(clip);
+  if (state.show.scan) {
+    svg.appendChild(svgEl('image', {
+      href: scan.image, x: 0, y: 0, width: scan.width, height: scan.height,
+      preserveAspectRatio: 'none',
+    }));
+  }
+  const group = svgEl('g', { 'clip-path': 'url(#track-clip)' });
+  const layers = [];
+  if (state.show.ref) layers.push([w.samples.reference, COLORS.ref, '7 4', 2]);
+  if (state.show.a) layers.push([w.samples[state.mapping.A], COLORS.a, null, 2.2]);
+  if (state.show.b) layers.push([w.samples[state.mapping.B], COLORS.b, null, 2.2]);
+  for (const [values, stroke, dash, width] of layers) {
+    const attrs = {
+      d: curvePath(values), fill: 'none', stroke, 'stroke-width': width,
+      opacity: 0.95,
+    };
+    if (dash) attrs['stroke-dasharray'] = dash;
+    group.appendChild(svgEl('path', attrs));
+  }
+  svg.appendChild(group);
+
+  const z = w.samples.depths[state.cursor];
+  const y = depthToY(z, track.depth_anchors) - scan.y;
+  svg.appendChild(svgEl('line', {
+    x1: 0, y1: y, x2: scan.width, y2: y,
+    stroke: 'rgba(30,27,20,0.45)', 'stroke-width': 0.8, 'stroke-dasharray': '2 3',
+  }));
+  const marks = [];
+  const ref = w.samples.reference[state.cursor];
+  if (state.show.ref) marks.push([ref, COLORS.ref]);
+  if (state.show.a) marks.push([w.samples[state.mapping.A][state.cursor], COLORS.a]);
+  if (state.show.b) marks.push([w.samples[state.mapping.B][state.cursor], COLORS.b]);
+  for (const [val, color] of marks) {
+    if (val === null) continue;
+    const [x] = point(z, val, track, scan);
+    svg.appendChild(svgEl('circle', {
+      cx: x, cy: y, r: 3.2, fill: 'none', stroke: color, 'stroke-width': 1.6,
+    }));
+  }
+  $('#plot').replaceChildren(svg);
+  renderReadout();
+}
+
+function renderReadout() {
+  const w = state.well;
+  const i = state.cursor;
+  const z = w.samples.depths[i];
+  const ref = w.samples.reference[i];
+  const a = w.samples[state.mapping.A][i];
+  const b = w.samples[state.mapping.B][i];
+  const tol = state.data.tolerance_gapi;
+  const sa = status(a, ref, tol);
+  const sb = status(b, ref, tol);
+  const part = (label, value, s) =>
+    `${label} ${fmt(value)} (${s.label}${s.delta === undefined ? '' : `, |Δ| ${s.delta.toFixed(2)}`})`;
+  $('#readout').textContent =
+    `${z.toFixed(2)} ft · ref ${fmt(ref)} · ${part('A', a, sa)} · ${part('B', b, sb)}`;
+  $('#depth-slider').value = String(i);
+}
+
+function setCursor(index) {
+  state.cursor = clamp(index, 0, state.well.samples.depths.length - 1);
+  renderPlot();
+}
+
+function cursorFromEvent(ev) {
+  const svg = $('#plot svg');
+  if (!svg) return;
+  const ctm = svg.getScreenCTM();
+  if (!ctm) return;
+  const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
+  const z = yToDepth(pt.y + state.well.scan.y, state.well.track.depth_anchors);
+  setCursor(nearestIndex(clamp(z, state.well.depth_start_ft, state.well.depth_stop_ft)));
+}
+
+function startTimer() {
+  clearInterval(state.timerId);
+  const tick = () => {
+    const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
+    const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const ss = String(seconds % 60).padStart(2, '0');
+    $('#timer').textContent = `${mm}:${ss}`;
+  };
+  tick();
+  state.timerId = setInterval(tick, 1000);
+}
+
+function pickAssignment() {
+  const wells = state.data.wells;
+  const well = wells[Math.floor(Math.random() * wells.length)];
+  const swap = Math.random() < 0.5;
+  return {
+    well,
+    mapping: swap
+      ? { A: 'candidate_2', B: 'candidate_1' }
+      : { A: 'candidate_1', B: 'candidate_2' },
+  };
+}
+
+function beginReview() {
+  if (!state.data) return;
+  const { well, mapping } = pickAssignment();
+  state.well = well;
+  state.mapping = mapping;
+  state.answer = null;
+  state.csv = '';
+  state.startedAt = Date.now();
+  if (!state.reviewerId) {
+    state.reviewerId = sessionStorage.getItem('inkwell-reviewer-id');
+    if (!state.reviewerId) {
+      const suffix = crypto.randomUUID
+        ? crypto.randomUUID().slice(0, 8)
+        : Math.random().toString(16).slice(2, 10);
+      state.reviewerId = `web-${suffix}`;
+      sessionStorage.setItem('inkwell-reviewer-id', state.reviewerId);
+    }
+  }
+  $('#well-title').textContent = `Reviewing a public well log · ${well.label}`;
+  $('#dl-a').href = well.files[mapping.A].url;
+  $('#dl-b').href = well.files[mapping.B].url;
+  $('#dl-ref').href = well.files.reference.url;
+  $('#dl-scan').href = well.files.scan.url;
+  $('#file-note').textContent =
+    'Candidate files are neutral copies of the two public digitizations; labels A and B are assigned randomly for this session. ' +
+    `Requested depths: ${well.samples.depths.length.toLocaleString('en-US')} (${well.depth_start_ft}–${well.depth_stop_ft} ft at ${well.depth_step} ft spacing).`;
+  $('#response-form').reset();
+  $('#form-error').hidden = true;
+  $('#analysis').hidden = true;
+  $('#analysis').replaceChildren();
+  $('#analysis-card').hidden = false;
+  $('#intro').hidden = true;
+  $('#result').hidden = true;
+  $('#workspace').hidden = false;
+  state.cursor = Math.floor(well.samples.depths.length / 2);
+  $('#depth-slider').max = String(well.samples.depths.length - 1);
+  startTimer();
+  renderPlot();
+  window.scrollTo(0, 0);
+}
+
+async function loadAnswer() {
+  if (state.answer) return state.answer;
+  const res = await fetch('/review/answer.json');
+  if (!res.ok) throw new Error('Comparison data is unavailable.');
+  state.answer = await res.json();
+  return state.answer;
+}
+
+async function renderAnalysis() {
+  let answer;
+  try {
+    answer = await loadAnswer();
+  } catch (err) {
+    $('#analysis').hidden = false;
+    $('#analysis').textContent = String(err.message || err);
+    return;
+  }
+  const well = state.well;
+  const a = answer.wells[well.key][state.mapping.A];
+  const b = answer.wells[well.key][state.mapping.B];
+  const box = $('#analysis');
+  box.replaceChildren();
+  const table = document.createElement('table');
+  table.className = 'summary-table';
+  const rows = [
+    ['Requested depths', a.samples, b.samples],
+    ['Within ±12.5 GAPI', a.delivered, b.delivered],
+    ['Missing readings', a.missing, b.missing],
+    ['Outside tolerance', a.outside, b.outside],
+  ];
+  const head = document.createElement('tr');
+  for (const text of ['Requested depths', 'File A', 'File B']) {
+    const th = document.createElement('th');
+    th.textContent = text;
+    head.appendChild(th);
+  }
+  table.appendChild(head);
+  for (const [label, va, vb] of rows) {
+    const tr = document.createElement('tr');
+    for (const text of [label, va.toLocaleString('en-US'), vb.toLocaleString('en-US')]) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  box.appendChild(table);
+  for (const [label, entry] of [['File A', a], ['File B', b]]) {
+    const bands = entry.bands.filter(band => band.missing > 0);
+    const h = document.createElement('p');
+    h.className = 'muted';
+    h.textContent = `${label} missing by 50 ft band:`;
+    box.appendChild(h);
+    const list = document.createElement('ul');
+    list.className = 'bands';
+    if (!bands.length) {
+      const li = document.createElement('li');
+      li.textContent = 'No missing readings.';
+      list.appendChild(li);
+    }
+    for (const band of bands) {
+      const li = document.createElement('li');
+      li.textContent = `${band.start}–${band.stop} ft: ${band.missing} missing`;
+      list.appendChild(li);
+    }
+    box.appendChild(list);
+  }
+  box.hidden = false;
+}
+
+function csvCell(value) {
+  if (value === null || value === undefined) return '';
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function buildCsv(record) {
+  const lines = [CSV_COLUMNS.join(',')];
+  lines.push(CSV_COLUMNS.map(col => csvCell(record[col])).join(','));
+  return lines.join('\r\n') + '\r\n';
+}
+
+function checkExample(well, key, record) {
+  const answer = state.answer.wells[well.key];
+  const tolerance = state.data.tolerance_gapi;
+  const depths = well.samples.depths;
+  const i = Math.round((record.depth_ft - well.depth_start_ft) / well.depth_step);
+  if (i < 0 || i >= depths.length || Math.abs(depths[i] - record.depth_ft) > 0.01) {
+    return { ok: false, text: 'Depth is not on the 0.25 ft sample grid.' };
+  }
+  const ref = well.samples.reference[i];
+  const cand = well.samples[key][i];
+  if (Math.abs(record.reference_gapi - ref) > 0.02) {
+    return {
+      ok: false,
+      text: `Reference value does not match the sample at ${depths[i]} ft (${ref.toFixed(2)} GAPI).`,
+    };
+  }
+  if (cand === null) {
+    if (record.candidate_gapi === null) {
+      return { ok: true, text: `${depths[i]} ft is a missing reading in this file.` };
+    }
+    return { ok: false, text: `${depths[i]} ft is a missing reading; no candidate value exists there.` };
+  }
+  if (record.candidate_gapi === null) {
+    return { ok: false, text: `${depths[i]} ft has a candidate value (${cand.toFixed(2)} GAPI); it is not missing.` };
+  }
+  if (Math.abs(record.candidate_gapi - cand) > 0.02) {
+    return {
+      ok: false,
+      text: `Candidate value does not match the sample at ${depths[i]} ft (${cand.toFixed(2)} GAPI).`,
+    };
+  }
+  if (Math.abs(cand - ref) <= tolerance) {
+    return {
+      ok: false,
+      text: `${depths[i]} ft is within tolerance (|Δ| ${Math.abs(cand - ref).toFixed(2)} GAPI), so it does not need investigation.`,
+    };
+  }
+  return {
+    ok: true,
+    text: `${depths[i]} ft is outside tolerance (|Δ| ${Math.abs(cand - ref).toFixed(2)} GAPI).`,
+  };
+}
+
+async function submitReview(ev) {
+  ev.preventDefault();
+  const form = $('#response-form');
+  const errorBox = $('#form-error');
+  const choice = form.querySelector('input[name="choice"]:checked')?.value;
+  const missingText = $('#missing-count').value.trim();
+  const depthText = $('#depth-ft').value.trim();
+  const refText = $('#ref-gapi').value.trim();
+  const candText = $('#cand-gapi').value.trim();
+  const reason = $('#reason').value.trim();
+  const fail = message => {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  };
+  if (!choice) return fail('Choose File A, File B or uncertain.');
+  if (!/^\d+$/.test(missingText)) return fail('Enter a whole number for missing readings.');
+  if (!depthText || !refText) return fail('Enter a depth and its reference value.');
+  if (!reason) return fail('Add a short reason for your choice.');
+  const depth = Number(depthText);
+  const refValue = Number(refText);
+  const candValue = candText === '' ? null : Number(candText);
+  if (!Number.isFinite(depth) || !Number.isFinite(refValue)) return fail('Enter numeric depth and reference values.');
+  if (candValue !== null && !Number.isFinite(candValue)) return fail('Candidate value must be numeric or blank.');
+  errorBox.hidden = true;
+
+  const well = state.well;
+  const chosenKey = choice === 'A' ? state.mapping.A : choice === 'B' ? state.mapping.B : null;
+  const assistanceNote = $('#assistance-note').value.trim();
+  const record = {
+    reviewer_id: state.reviewerId,
+    role: $('#role').value,
+    order: `A=${state.mapping.A},B=${state.mapping.B}`,
+    well: well.key,
+    condition: 'hosted-inkwell',
+    elapsed_seconds: Math.round((Date.now() - state.startedAt) / 1000),
+    completed: true,
+    choice,
+    missing_count: Number(missingText),
+    depth_ft: depth,
+    reference_gapi: refValue,
+    candidate_gapi: candValue,
+    assistance: $('#assistance').value === 'yes' ? `yes${assistanceNote ? `: ${assistanceNote}` : ''}` : 'none',
+    reason,
+  };
+  let answer;
+  try {
+    answer = await loadAnswer();
+  } catch (err) {
+    return fail(String(err.message || err));
+  }
+  const key = answer.wells[well.key];
+  const betterKey = key.better;
+  const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
+  const chosenAnswer = chosenKey ? key[chosenKey] : null;
+  const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
+  const missingCorrect = chosenAnswer ? record.missing_count === chosenAnswer.missing : null;
+  const example = chosenKey
+    ? checkExample(well, chosenKey, record)
+    : { ok: null, text: 'Not checked because you selected uncertain.' };
+
+  state.csv = buildCsv(record);
+  clearInterval(state.timerId);
+  $('#workspace').hidden = true;
+  $('#result').hidden = false;
+  const summary = $('#result-summary');
+  summary.replaceChildren();
+  const table = document.createElement('table');
+  table.className = 'result-table';
+  const add = (label, value) => {
+    const tr = document.createElement('tr');
+    const a = document.createElement('td');
+    a.textContent = label;
+    const b = document.createElement('td');
+    b.textContent = value;
+    tr.append(a, b);
+    table.appendChild(tr);
+  };
+  const mark = (ok, text) => (ok === null ? text : ok ? `✓ ${text}` : `✗ ${text}`);
+  add('Anonymous reviewer ID', record.reviewer_id);
+  add('Well', well.label);
+  add('Assignment', record.order);
+  add('Elapsed time', `${record.elapsed_seconds} s`);
+  add('Your choice', choice === 'uncertain' ? 'Uncertain' : `File ${choice}`);
+  add(
+    'More readings within tolerance',
+    `${mark(choiceCorrect, `File ${betterLabel} (${key[betterKey].method})`)}`
+  );
+  const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
+  add('Other file', `${key[otherKey].method}`);
+  add(
+    'Missing readings in your chosen file',
+    chosenAnswer
+      ? `${mark(missingCorrect, `reported ${record.missing_count}; actual ${chosenAnswer.missing}`)}`
+      : 'Not applicable'
+  );
+  add('Cited depth example', mark(example.ok, example.text));
+  add('Assistance', record.assistance);
+  summary.appendChild(table);
+  $('#result-note').textContent =
+    'This response stays in your browser. Download or copy the CSV and send it to the study contact. ' +
+    'File identities are revealed above only after you finished.';
+
+  $('#download-csv').onclick = () => {
+    const blob = new Blob([state.csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `inkwell-review-${record.reviewer_id}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  $('#copy-csv').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(state.csv);
+      $('#result-note').textContent = 'Response CSV copied to the clipboard.';
+    } catch {
+      $('#result-note').textContent = 'Clipboard unavailable; download the CSV instead.';
+    }
+  };
+  window.scrollTo(0, 0);
+}
+
+function resetToIntro() {
+  clearInterval(state.timerId);
+  $('#workspace').hidden = true;
+  $('#result').hidden = true;
+  $('#intro').hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function wire() {
+  $('#begin').addEventListener('click', beginReview);
+  $('#analyze').addEventListener('click', renderAnalysis);
+  $('#response-form').addEventListener('submit', submitReview);
+  $('#restart').addEventListener('click', resetToIntro);
+  $('#depth-slider').addEventListener('input', ev => setCursor(Number(ev.target.value)));
+  $('#prev-depth').addEventListener('click', () => setCursor(state.cursor - 1));
+  $('#next-depth').addEventListener('click', () => setCursor(state.cursor + 1));
+  for (const [key, id] of [
+    ['scan', '#show-scan'], ['a', '#show-a'], ['b', '#show-b'], ['ref', '#show-ref'],
+  ]) {
+    $(id).addEventListener('change', ev => {
+      state.show[key] = ev.target.checked;
+      if (state.well) renderPlot();
+    });
+  }
+  const plot = $('#plot');
+  plot.addEventListener('pointerdown', cursorFromEvent);
+  plot.addEventListener('pointermove', ev => {
+    if (ev.buttons === 1 && state.well) cursorFromEvent(ev);
+  });
+  plot.addEventListener('keydown', ev => {
+    if (!state.well) return;
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); setCursor(state.cursor + 1); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); setCursor(state.cursor - 1); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); setCursor(state.cursor + 40); }
+    else if (ev.key === 'ArrowDown') { ev.preventDefault(); setCursor(state.cursor - 40); }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  wire();
+  try {
+    const res = await fetch('/review/data.json');
+    if (!res.ok) throw new Error('Review data is unavailable.');
+    state.data = await res.json();
+  } catch (err) {
+    $('#begin').disabled = true;
+    const p = document.createElement('p');
+    p.className = 'error';
+    p.textContent = String(err.message || err);
+    $('#intro .card').appendChild(p);
+  }
+});

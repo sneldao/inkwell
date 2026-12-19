@@ -7,6 +7,7 @@ Run from the repository root with `uv run --frozen ...`.
 | `check_review.py` | yes | Replay the frozen protocol, expected counts and recorded Nexus reviews |
 | `verify_export.py` | yes | Verify an exported audit JSON offline: depth lattice, column order, interval, recomputed counts and derived metrics, comparison summary, digest (`--las`) and optional candidate source-data check (`--las --verify-las`) |
 | `trace_demo.py` | yes | Regenerate the two scan-only demo LAS outputs from the scan TIFF alone |
+| `build_static.py` | yes | Build the static hosted demonstration and reviewer pilot (`dist/`) from frozen fixtures |
 | `review_region.py` | yes by default | Render an annotated disagreement crop from a JSON report; `--live` sends one metered review |
 | `nexus_vision_spike.py` | no (metered) | Optional header review through Nexus Auto |
 
