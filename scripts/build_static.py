@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import shutil
@@ -177,6 +178,19 @@ def api_from_task_id(task_id: str) -> str:
     return match.group(1)
 
 
+def visual_prompt() -> str:
+    source = (ROOT / "scripts" / "review_region.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "PROMPT"
+        ):
+            return ast.literal_eval(node.value)
+    raise ValueError("Could not read the recorded visual prompt")
+
+
 def neutral_candidate(raw: bytes, label: str) -> bytes:
     """Remove method names from a candidate LAS header without touching values."""
     text = raw.decode("ascii")
@@ -232,25 +246,43 @@ def _challenge_data(
         "scale_min": trace_report["task"]["track"]["scale_min"],
         "scale_max": trace_report["task"]["track"]["scale_max"],
         "audit_link": "/audit/?well=1200&depth=1884.5&method=filtered",
+        "prompt": visual_prompt(),
+        "pairLabel": "4700101200 · Grid filtered",
     }
+    challenge_img.mkdir(parents=True, exist_ok=True)
     for key in ("original", "mirror"):
         stem = "grid-filtered-review" if key == "original" else "grid-filtered-mirror"
         review = json.loads((DATA / "reviews" / f"{stem}.json").read_text())
-        image_src = DATA / "reviews" / f"{stem}.png"
-        challenge_img.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(image_src, challenge_img / f"{stem}.png")
+        shutil.copy2(DATA / "reviews" / f"{stem}.png", challenge_img / f"{stem}.png")
         trace[key] = {
             "image": f"/challenge/img/{stem}.png",
             "selection": review["parsed"]["selection"],
             "reference_marker": review["reference_marker"],
             "observation": review["parsed"]["observation"],
-            "receipt": {
-                "served_model": review["receipt"].get("served_model"),
-                "total_tokens": review["receipt"].get("total_tokens"),
-                "reported_cost_usd": review["receipt"].get("reported_cost_usd"),
-                "finish_reason": review["receipt"].get("finish_reason"),
-            },
+            "receipt": review["receipt"],
         }
+    pairs = []
+    for pair_label, stems in (
+        ("4700101200 · Grid filtered", ("grid-filtered-review", "grid-filtered-mirror")),
+        ("4700101200 · Scan baseline", ("scan-only-review", "scan-only-mirror")),
+        ("4700100668 · Grid filtered", ("grid-filtered-668-review", "grid-filtered-668-mirror")),
+        ("4700100668 · Scan baseline", ("scan-only-668-review", "scan-only-668-mirror")),
+    ):
+        entry = {"label": pair_label}
+        for key, stem in zip(("original", "mirror"), stems, strict=True):
+            review = json.loads((DATA / "reviews" / f"{stem}.json").read_text())
+            shutil.copy2(DATA / "reviews" / f"{stem}.png", challenge_img / f"pair-{stem}.png")
+            entry[key] = {
+                "image": f"/challenge/img/pair-{stem}.png",
+                "selection": review["parsed"]["selection"],
+                "reference_marker": review["reference_marker"],
+                "observation": review["parsed"]["observation"],
+                "receipt": review["receipt"],
+            }
+            if key == "original":
+                entry["depth_ft"] = review["depth_ft"]
+        pairs.append(entry)
+    trace["pairs"] = pairs
 
     baseline_668 = fixture_reports[(SECOND_TASK_ID, "scan-only")]
     filtered_668 = fixture_reports[(SECOND_TASK_ID, "grid-filtered")]
@@ -272,6 +304,8 @@ def _challenge_data(
         },
         "tolerance_gapi": baseline_668["tolerance_gapi"],
         "audit_link": "/audit/?well=668&depth=351&method=baseline",
+        "track": tasks[SECOND_TASK_ID].track.model_dump(),
+        "scan_url": f"/data/scans/{SECOND_TASK_ID}.json",
         "samples": {
             "depths": _column(filtered_668, 0),
             "reference": _column(filtered_668, 1),
@@ -323,7 +357,7 @@ def build(out: Path) -> dict:
     # Static application assets
     static_out = out / "static"
     static_out.mkdir()
-    for name in ("app.js", "style.css", "static-demo.js"):
+    for name in ("app.js", "style.css", "static-demo.js", "receipt.js"):
         shutil.copy2(WEB / name, static_out / name)
     for path in sorted(WEB.glob("*.las")):
         shutil.copy2(path, static_out / path.name)

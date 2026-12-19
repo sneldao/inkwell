@@ -5,6 +5,7 @@ const fmtInt = value => Number(value).toLocaleString('en-US');
 const fmt2 = value => Number(value).toFixed(2);
 const clampNum = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const PROGRESS_KEY = 'inkwell-progress-v1';
+const ORDER = ['trace', 'coverage', 'gap'];
 
 const state = {
   data: null,
@@ -14,6 +15,8 @@ const state = {
   coverageChoice: null,
   gapChoice: null,
   gapFound: false,
+  gapGuided: false,
+  mode: 'trace',
 };
 
 /* ---------- local progression (no accounts, no database) ---------- */
@@ -26,6 +29,17 @@ function loadProgress() {
   }
 }
 
+function isComplete(key, progress) {
+  if (key === 'trace') return Boolean(progress.trace?.choice);
+  if (key === 'coverage') return Boolean(progress.coverage?.choice);
+  if (key === 'gap') return Boolean(progress.gap?.located || progress.gap?.guided);
+  return false;
+}
+
+function allComplete(progress) {
+  return ORDER.every(key => isComplete(key, progress));
+}
+
 function saveProgress(patch) {
   const next = { ...loadProgress(), ...patch };
   try {
@@ -34,22 +48,23 @@ function saveProgress(patch) {
     /* private browsing: progression is best effort */
   }
   renderSteps();
+  renderFieldReport();
   return next;
 }
 
 function renderSteps() {
   const progress = loadProgress();
-  const order = ['trace', 'coverage', 'gap'];
-  const next = order.find(key => !progress[key]);
+  const next = ORDER.find(key => !isComplete(key, progress));
   document.querySelectorAll('.steps a').forEach(link => {
     const key = link.dataset.step;
     const status = link.querySelector('.step-status');
-    link.classList.toggle('done', Boolean(progress[key]));
-    if (status) {
-      if (progress[key]) status.textContent = '✓ Completed';
-      else if (key === next) status.textContent = '→ Up next';
-      else status.textContent = '○';
-    }
+    const done = isComplete(key, progress);
+    link.classList.toggle('done', done);
+    if (!status) return;
+    if (done) status.textContent = '✓ Completed';
+    else if (key === state.mode && progress[key]) status.textContent = '→ In progress';
+    else if (key === next) status.textContent = '→ Up next';
+    else status.textContent = '○';
   });
 }
 
@@ -108,6 +123,7 @@ function setupShare(prefix, type, getData, getText, urlOverride) {
 
   const run = async action => {
     try {
+      const caption = getText(mode);
       if (action === 'download') {
         status.textContent = 'Rendering card…';
         await window.InkwellCards.download(type, select.value, currentData());
@@ -118,7 +134,7 @@ function setupShare(prefix, type, getData, getText, urlOverride) {
           type,
           select.value,
           currentData(),
-          getText(),
+          caption,
           url
         );
         if (shared) {
@@ -129,7 +145,7 @@ function setupShare(prefix, type, getData, getText, urlOverride) {
             'Native image sharing is unavailable here — card downloaded. Link: ' + url;
         }
       } else if (action === 'link') {
-        const payload = { title: 'Inkwell', text: getText(), url };
+        const payload = { title: 'Inkwell', text: caption, url };
         if (navigator.share) {
           await navigator.share(payload);
           status.textContent = `Shared link: ${url}`;
@@ -180,6 +196,115 @@ function traceMessage(choice) {
   return `You ${chosen}. Nexus chose Trace ${trace.original.selection}. The digital reference points to Trace ${trace.original.reference_marker}.`;
 }
 
+function renderCompare() {
+  const box = $('#trace-compare');
+  const trace = state.data.trace;
+  box.hidden = false;
+  box.replaceChildren();
+  const heading = document.createElement('h2');
+  heading.textContent = 'Human · Model · Reference';
+  const table = document.createElement('table');
+  table.className = 'data-table';
+  const rows = [
+    ['Evidence', 'Original', 'Mirrored'],
+    ['Your selection', state.traceChoice === 'uncertain' ? "Can't tell" : `Trace ${state.traceChoice}`, state.mirrorChoice === 'uncertain' ? "Can't tell" : `Trace ${state.mirrorChoice}`],
+    ['Nexus selection', `Trace ${trace.original.selection}`, `Trace ${trace.mirror.selection}`],
+    ['Digital reference', `Trace ${trace.original.reference_marker}`, `Trace ${trace.mirror.reference_marker}`],
+    ['Same physical feature selected by Nexus', 'Yes', 'Yes'],
+  ];
+  for (const cells of rows) {
+    const tr = document.createElement('tr');
+    cells.forEach((text, i) => {
+      const cell = document.createElement(i === 0 ? 'th' : 'td');
+      cell.textContent = text;
+      tr.appendChild(cell);
+    });
+    table.appendChild(tr);
+  }
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent =
+    'Nexus was asked which marker sits on a plausible continuous curve, not which value matches the reference. It was not asked for a confidence estimate. Consistency across the flip does not make either answer the measurement, and the advisory review never changes the deterministic score.';
+  box.append(heading, table, note);
+
+  const receiptBlock = document.createElement('details');
+  receiptBlock.className = 'evidence';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Inference receipts and exact visual question';
+  receiptBlock.appendChild(summary);
+  const body = document.createElement('div');
+  body.className = 'evidence-body';
+  const question = document.createElement('p');
+  question.className = 'reason';
+  question.textContent = `Question sent to Nexus: “${trace.prompt || 'Which center sits on a plausible continuous variable log trace rather than a straight grid rule, speck or blank paper?'}”`;
+  body.appendChild(question);
+  const receiptTable = document.createElement('table');
+  const receiptRows = [
+    ['Served model', 'original', trace.original.receipt],
+    ['Served model', 'mirror', trace.mirror.receipt],
+    ['Latency', 'original', trace.original.receipt.latency_ms != null ? `${Math.round(trace.original.receipt.latency_ms)} ms` : 'not reported'],
+    ['Latency', 'mirror', trace.mirror.receipt.latency_ms != null ? `${Math.round(trace.mirror.receipt.latency_ms)} ms` : 'not reported'],
+    ['Tokens (prompt / completion / total)', 'original', `${trace.original.receipt.prompt_tokens ?? '—'} / ${trace.original.receipt.completion_tokens ?? '—'} / ${trace.original.receipt.total_tokens ?? '—'}`],
+    ['Tokens (prompt / completion / total)', 'mirror', `${trace.mirror.receipt.prompt_tokens ?? '—'} / ${trace.mirror.receipt.completion_tokens ?? '—'} / ${trace.mirror.receipt.total_tokens ?? '—'}`],
+    ['Reported cost', 'original', trace.original.receipt.reported_cost_usd == null ? 'not reported' : `$${Number(trace.original.receipt.reported_cost_usd).toFixed(6)}`],
+    ['Reported cost', 'mirror', trace.mirror.receipt.reported_cost_usd == null ? 'not reported' : `$${Number(trace.mirror.receipt.reported_cost_usd).toFixed(6)}`],
+  ];
+  for (const [label, view, value] of receiptRows) {
+    const tr = document.createElement('tr');
+    const td1 = document.createElement('td');
+    td1.textContent = `${label} (${view})`;
+    const td2 = document.createElement('td');
+    td2.textContent = String(value);
+    tr.append(td1, td2);
+    receiptTable.appendChild(tr);
+  }
+  body.appendChild(receiptTable);
+  receiptBlock.appendChild(body);
+  box.appendChild(receiptBlock);
+
+  const pairs = trace.pairs || [];
+  if (pairs.length > 1) {
+    const other = document.createElement('details');
+    other.className = 'evidence';
+    const otherSummary = document.createElement('summary');
+    otherSummary.textContent = `Other recorded disagreements (${pairs.length - 1})`;
+    other.appendChild(otherSummary);
+    const otherBody = document.createElement('div');
+    otherBody.className = 'evidence-body';
+    const p = document.createElement('p');
+    p.textContent =
+      'Four method/well pairs were selected after scoring as the largest absolute disagreement; each was run again with a synthetic horizontal flip. These are selected discrepancies, not a representative model-accuracy estimate.';
+    otherBody.appendChild(p);
+    for (const pair of pairs) {
+      if (pair.label === trace.pairLabel) continue;
+      const item = document.createElement('details');
+      const s = document.createElement('summary');
+      s.textContent = `${pair.label} · ${pair.depth_ft} ft`;
+      item.appendChild(s);
+      const grid = document.createElement('div');
+      grid.className = 'pair-grid';
+      for (const [viewKey, viewLabel] of [['original', 'Original'], ['mirror', 'Synthetic mirror']]) {
+        const view = pair[viewKey];
+        const fig = document.createElement('figure');
+        const img = document.createElement('img');
+        img.src = view.image;
+        img.alt = `${pair.label} ${viewLabel} crop`;
+        const cap = document.createElement('figcaption');
+        cap.textContent = `${viewLabel} · Nexus chose ${view.selection} · reference ${view.reference_marker}`;
+        const obs = document.createElement('p');
+        obs.className = 'reason';
+        obs.textContent = view.observation;
+        fig.append(img, cap, obs);
+        grid.appendChild(fig);
+      }
+      item.appendChild(grid);
+      otherBody.appendChild(item);
+    }
+    other.appendChild(otherBody);
+    box.appendChild(other);
+  }
+}
+
 function setupTrace() {
   const trace = state.data.trace;
   $('#trace-depth').textContent = trace.depth_ft.toFixed(1);
@@ -204,31 +329,6 @@ function setupTrace() {
   why.textContent =
     `The reference reading (${trace.reference_gapi.toFixed(2)} GAPI) sits just beyond the printed ${trace.scale_max} GAPI scale. The model was asked which marker sits on a plausible continuous curve, not which value matches the reference. A convincing-looking curve is not necessarily the right measurement, and a reference is not infallible.`;
   evidence.appendChild(why);
-  const obs = (label, text) => {
-    const p = document.createElement('p');
-    p.className = 'reason';
-    p.textContent = `${label}: “${text}”`;
-    evidence.appendChild(p);
-  };
-  obs('Model reasoning (original)', trace.original.observation);
-  obs('Model reasoning (synthetic mirror)', trace.mirror.observation);
-  const receipt = trace.original.receipt;
-  const table = document.createElement('table');
-  for (const [label, value] of [
-    ['Served model', receipt.served_model || 'not reported'],
-    ['Tokens', receipt.total_tokens ?? 'not reported'],
-    ['Reported cost', receipt.reported_cost_usd == null ? 'not reported' : `$${Number(receipt.reported_cost_usd).toFixed(6)}`],
-    ['Finish reason', receipt.finish_reason || 'not reported'],
-  ]) {
-    const tr = document.createElement('tr');
-    const td1 = document.createElement('td');
-    td1.textContent = label;
-    const td2 = document.createElement('td');
-    td2.textContent = String(value);
-    tr.append(td1, td2);
-    table.appendChild(tr);
-  }
-  evidence.appendChild(table);
   const link = document.createElement('p');
   const a = document.createElement('a');
   a.href = trace.audit_link;
@@ -258,21 +358,25 @@ function setupTrace() {
         image: trace.original.image,
       };
     },
-    () =>
-      'Which trace would you trust? At 1,884.5 ft two readings disagree — follow the ink and choose.'
+    mode =>
+      mode === 'challenge'
+        ? 'Which trace would you trust? At 1,884.5 ft two readings disagree — follow the ink and choose.'
+        : 'I compared my trace pick with Nexus and the published reference at 1,884.5 ft. What would you choose?'
   );
 
-  $('#trace-choices').addEventListener('click', ev => {
-    const button = ev.target.closest('button[data-choice]');
-    if (!button || state.traceChoice) return;
-    state.traceChoice = button.dataset.choice;
-    button.setAttribute('aria-pressed', 'true');
+  const chooseTrace = choice => {
+    if (state.traceChoice) return;
+    state.traceChoice = choice;
+    const button = document.querySelector(
+      `#trace-choices button[data-choice="${choice}"]`
+    );
+    if (button) button.setAttribute('aria-pressed', 'true');
     const reveal = $('#trace-reveal');
     reveal.replaceChildren();
     const row = document.createElement('div');
     row.className = 'verdict-row';
     for (const [label, value] of [
-      ['You chose', state.traceChoice === 'uncertain' ? "Can't tell" : `Trace ${state.traceChoice}`],
+      ['You chose', choice === 'uncertain' ? "Can't tell" : `Trace ${choice}`],
       ['Nexus chose', `Trace ${trace.original.selection}`],
       ['Reference', `Trace ${trace.original.reference_marker}`],
     ]) {
@@ -286,7 +390,7 @@ function setupTrace() {
     }
     const msg = document.createElement('p');
     msg.className = 'message';
-    msg.textContent = traceMessage(state.traceChoice);
+    msg.textContent = traceMessage(choice);
     const detail = document.createElement('p');
     detail.textContent =
       `The candidate reads ${trace.candidate_gapi.toFixed(2)} GAPI. The reference reads ` +
@@ -312,14 +416,45 @@ function setupTrace() {
     $('#trace-evidence').hidden = false;
     $('#trace-share').hidden = false;
     share.update();
-    saveProgress({ trace: { choice: state.traceChoice } });
+    saveProgress({ trace: { choice, mirrorChoice: state.mirrorChoice } });
     renderNext(
       'trace-next',
-      "You and Nexus have compared the ink. Now try to spot a file that's almost entirely wrong despite being 98% complete.",
+      'You and Nexus have compared the ink. Next: would you buy the more complete file?',
       '/challenge/coverage/',
       'Take challenge 02 →'
     );
+  };
+
+  const choiceButtons = [
+    ...document.querySelectorAll('#trace-choices button[data-choice]'),
+    ...document.querySelectorAll('#trace-figure .hotspot[data-choice]'),
+  ];
+  choiceButtons.forEach(button => {
+    button.addEventListener('click', () => chooseTrace(button.dataset.choice));
   });
+
+  // Magnifier lens over the scan
+  const figure = $('#trace-figure');
+  const lens = $('#trace-lens');
+  const moveLens = ev => {
+    const rect = figure.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+      lens.classList.remove('active');
+      return;
+    }
+    const zoom = 2.4;
+    lens.style.backgroundImage = `url(${trace.original.image})`;
+    lens.style.backgroundSize = `${rect.width * zoom}px ${rect.height * zoom}px`;
+    lens.style.backgroundPosition = `${-x * zoom + lens.offsetWidth / 2}px ${-y * zoom + lens.offsetHeight / 2}px`;
+    lens.style.left = `${x}px`;
+    lens.style.top = `${y}px`;
+    lens.classList.add('active');
+  };
+  figure.addEventListener('pointermove', moveLens);
+  figure.addEventListener('pointerdown', moveLens);
+  figure.addEventListener('pointerleave', () => lens.classList.remove('active'));
 
   $('#mirror-choices').addEventListener('click', ev => {
     const button = ev.target.closest('button[data-choice]');
@@ -358,6 +493,8 @@ function setupTrace() {
     }
     reveal.append(row, msg);
     reveal.hidden = false;
+    saveProgress({ trace: { choice: state.traceChoice, mirrorChoice: state.mirrorChoice } });
+    renderCompare();
   });
 }
 
@@ -382,6 +519,44 @@ function coverageStats(tolerance) {
     out[key] = { within, outside, missing, requested };
   }
   return out;
+}
+
+function coverageCardData() {
+  const coverage = state.data.coverage;
+  const tolerance = Number($('#tolerance').value);
+  const stats = coverageStats(tolerance);
+  const selected =
+    state.coverageChoice === 'A' || state.coverageChoice === 'B'
+      ? state.coverageChoice
+      : null;
+  if (!selected) {
+    const a = coverage.candidates.A;
+    return {
+      candidateLabel: 'General benchmark comparison',
+      coveragePct: a.coverage_pct,
+      withinPct: (100 * stats.A.within) / a.requested,
+      returned: a.returned,
+      within: stats.A.within,
+      tolerance,
+      exploratory: tolerance !== 12.5,
+      takeaway: 'Neither file was accepted on coverage alone.',
+    };
+  }
+  const entry = coverage.candidates[selected];
+  const stat = stats[selected];
+  return {
+    candidateLabel: `Candidate ${selected}`,
+    coveragePct: entry.coverage_pct,
+    withinPct: (100 * stat.within) / entry.requested,
+    returned: entry.returned,
+    within: stat.within,
+    tolerance,
+    exploratory: tolerance !== 12.5,
+    takeaway:
+      selected === 'A'
+        ? `Only ${fmtInt(stat.within)} of ${fmtInt(entry.returned)} returned readings within tolerance.`
+        : `Missing ${fmtInt(entry.missing)} requested depths despite ${entry.coverage_pct.toFixed(2)}% coverage.`,
+  };
 }
 
 function renderTolerance() {
@@ -487,22 +662,11 @@ function setupCoverage() {
   const share = setupShare(
     'coverage',
     'coverage',
-    () => {
-      const tolerance = Number($('#tolerance').value);
-      const stats = coverageStats(tolerance);
-      return {
-        coverageA: A.coverage_pct,
-        coverageB: B.coverage_pct,
-        coveragePct: A.coverage_pct,
-        withinPct: (100 * stats.A.within) / A.requested,
-        returned: A.returned,
-        within: stats.A.within,
-        tolerance,
-        exploratory: tolerance !== 12.5,
-      };
-    },
-    () =>
-      'Would you buy the more complete file? Two simulated digitizations, same public well log.'
+    coverageCardData,
+    mode =>
+      mode === 'challenge'
+        ? 'Would you buy the more complete file? Two simulated digitizations of the same public well log.'
+        : 'I investigated a simulated digitization in the Inkwell Challenge. Would you have accepted the more complete file?'
   );
 
   $('#coverage-choices').addEventListener('click', ev => {
@@ -522,7 +686,12 @@ function setupCoverage() {
     $('#coverage-share').hidden = false;
     renderTolerance();
     share.update();
-    saveProgress({ coverage: { choice: state.coverageChoice } });
+    saveProgress({
+      coverage: {
+        choice: state.coverageChoice,
+        tolerance: Number($('#tolerance').value),
+      },
+    });
     renderNext(
       'coverage-next',
       'What if the average error was exactly zero? Would that be enough?',
@@ -566,6 +735,29 @@ function setupGap() {
   const readout = $('#gap-lens-readout');
   const found = $('#gap-found');
   const errorEl = $('#gap-error');
+  const overview = $('#gap-overview');
+  const flagButton = $('#gap-flag');
+  const showMeButton = $('#gap-showme');
+
+  // Narrow overview of the full 500 ft interval with a moving window marker.
+  const renderOverview = () => {
+    const center = Number(lens.value);
+    const span = 50;
+    const topZ = clampNum(center - span / 2, gap.depth_start_ft, gap.depth_stop_ft - span);
+    overview.replaceChildren();
+    const track = document.createElement('div');
+    track.className = 'overview-track';
+    const marker = document.createElement('div');
+    marker.className = 'overview-window';
+    marker.style.left = `${(100 * (topZ - gap.depth_start_ft)) / (gap.depth_stop_ft - gap.depth_start_ft)}%`;
+    marker.style.width = `${(100 * span) / (gap.depth_stop_ft - gap.depth_start_ft)}%`;
+    track.appendChild(marker);
+    const labels = document.createElement('div');
+    labels.className = 'overview-labels mono';
+    labels.innerHTML = `<span>${gap.depth_start_ft} ft</span><span>${gap.depth_stop_ft} ft</span>`;
+    overview.append(track, labels);
+  };
+
   const point = (z, v, track, scan) => {
     const anchors = track.depth_anchors;
     let i = anchors.findIndex(([d], k) => k > 0 && d >= z);
@@ -606,6 +798,7 @@ function setupGap() {
     return d;
   };
   const renderGapPlot = () => {
+    renderOverview();
     if (!state.gapScan) return;
     const scan = state.gapScan;
     const { track } = gap;
@@ -632,14 +825,16 @@ function setupGap() {
       d: pathFor(gap.samples.candidate, track, scan),
       fill: 'none', stroke: '#c1440e', 'stroke-width': 2.2,
     }));
-    const inView = topZ < gap.gap_stop_ft && botZ > gap.gap_start_ft;
-    if (inView) {
-      const yGapTop = depthToY(Math.max(topZ, gap.gap_start_ft), track.depth_anchors) - scan.y;
-      const yGapBot = depthToY(Math.min(botZ, gap.gap_stop_ft), track.depth_anchors) - scan.y;
-      svg.appendChild(svgEl('rect', {
-        x: 0, y: yGapTop, width: scan.width, height: Math.max(2, yGapBot - yGapTop),
-        fill: 'rgba(232,176,75,0.22)', stroke: '#b97f1f', 'stroke-width': 1,
-      }));
+    if (state.gapFound) {
+      const inView = topZ < gap.gap_stop_ft && botZ > gap.gap_start_ft;
+      if (inView) {
+        const yGapTop = depthToY(Math.max(topZ, gap.gap_start_ft), track.depth_anchors) - scan.y;
+        const yGapBot = depthToY(Math.min(botZ, gap.gap_stop_ft), track.depth_anchors) - scan.y;
+        svg.appendChild(svgEl('rect', {
+          x: 0, y: yGapTop, width: scan.width, height: Math.max(2, yGapBot - yGapTop),
+          fill: 'rgba(232,176,75,0.22)', stroke: '#b97f1f', 'stroke-width': 1,
+        }));
+      }
     }
     const yCenter = depthToY(center, track.depth_anchors) - scan.y;
     svg.appendChild(svgEl('line', {
@@ -649,17 +844,7 @@ function setupGap() {
     plot.replaceChildren(svg);
     const sampleCount = Math.round((botZ - topZ) / gap.depth_step);
     readout.textContent =
-      `Window ${topZ.toFixed(0)}–${botZ.toFixed(0)} ft · ${sampleCount} requested positions in view · ` +
-      `candidate readings present: ${inView ? 'missing interval visible' : 'present'}`;
-    if (inView && !state.gapFound) {
-      state.gapFound = true;
-      found.hidden = false;
-      found.textContent =
-        `You found it: ${gap.gap_start_ft}–${gap.gap_stop_ft} ft — ${gap.missing_positions} requested readings are missing. ` +
-        'Zero error on surviving pairs hid a 25 ft gap.';
-      saveProgress({ gap: { choice: state.gapChoice, found: true } });
-      renderFieldReport();
-    }
+      `Window ${topZ.toFixed(0)}–${botZ.toFixed(0)} ft · ${sampleCount} requested positions in view`;
   };
 
   const ensureGapScan = async () => {
@@ -689,7 +874,53 @@ function setupGap() {
       return false;
     }
   };
+
+  const revealFound = (guided, flaggedLabel) => {
+    const wasFound = state.gapFound;
+    state.gapFound = true;
+    state.gapGuided = guided;
+    found.className = 'found';
+    found.hidden = false;
+    found.textContent = guided
+      ? `Guided reveal: the missing interval is ${gap.gap_start_ft}–${gap.gap_stop_ft} ft — ${gap.missing_positions} requested readings (${gap.missing_feet} ft) are missing.`
+      : `You found it: ${gap.gap_start_ft}–${gap.gap_stop_ft} ft — ${gap.missing_positions} requested readings (${gap.missing_feet} ft) are missing.`;
+    if (flaggedLabel) {
+      const note = document.createElement('span');
+      note.className = 'note';
+      note.textContent = ` Your flagged window: ${flaggedLabel}.`;
+      found.appendChild(note);
+    }
+    $('#gap-evidence').hidden = false;
+    saveProgress({
+      gap: { choice: state.gapChoice, located: !guided, guided },
+    });
+    renderGapPlot();
+    renderFieldReport();
+  };
+
   lens.addEventListener('input', renderGapPlot);
+  flagButton.addEventListener('click', () => {
+    if (state.gapFound) return;
+    const center = Number(lens.value);
+    const span = 50;
+    const topZ = clampNum(center - span / 2, gap.depth_start_ft, gap.depth_stop_ft - span);
+    const botZ = topZ + span;
+    const overlap = Math.max(0, Math.min(botZ, gap.gap_stop_ft) - Math.max(topZ, gap.gap_start_ft));
+    if (overlap >= (gap.gap_stop_ft - gap.gap_start_ft) / 2) {
+      revealFound(false, `${topZ.toFixed(0)}–${botZ.toFixed(0)} ft`);
+    } else {
+      found.hidden = false;
+      found.className = 'error';
+      found.textContent = `No substantial omission in ${topZ.toFixed(0)}–${botZ.toFixed(0)} ft yet — keep inspecting.`;
+    }
+  });
+  showMeButton.addEventListener('click', async () => {
+    if (state.gapFound) return;
+    lens.value = String((gap.gap_start_ft + gap.gap_stop_ft) / 2);
+    if (await ensureGapScan()) {
+      revealFound(true, null);
+    }
+  });
 
   const share = setupShare(
     'gap',
@@ -699,9 +930,15 @@ function setupGap() {
       pearsonR: gap.pearson_r,
       missingFeet: gap.missing_feet,
       missingPositions: gap.missing_positions,
+      gapStart: gap.gap_start_ft,
+      gapStop: gap.gap_stop_ft,
+      depthStart: gap.depth_start_ft,
+      depthStop: gap.depth_stop_ft,
     }),
-    () =>
-      'The perfect score that isn\'t: 0.00 GAPI average error and 25 feet missing. A clearly labeled synthetic control.'
+    mode =>
+      mode === 'challenge'
+        ? 'Zero average error. Perfect correlation. Would you accept this digitization? A synthetic control.'
+        : 'I inspected a synthetic control: zero paired error still hid a 25 ft omission. Clearly labeled synthetic.'
   );
 
   $('#gap-choices').addEventListener('click', async ev => {
@@ -710,23 +947,29 @@ function setupGap() {
     state.gapChoice = button.dataset.choice;
     button.setAttribute('aria-pressed', 'true');
     const messages = {
-      accept: 'The score looks perfect — but it only describes the readings that survived. 100 requested depths (25 ft) are missing.',
-      investigate: 'Good instinct: zero error on surviving pairs still hides a 25 ft gap. Drag the window to find it.',
-      reject: 'Rejecting on the numbers alone would be harsh — but the file is incomplete: 100 readings (25 ft) are missing.',
+      accept: 'The score looks perfect — but it only describes the readings that survived. Inspect the log to see whether any requested interval is missing.',
+      investigate: 'Good instinct: zero error on surviving pairs can still hide missing readings. Drag the window and flag the interval you think is missing.',
+      reject: 'Rejecting on the numbers alone would be harsh — inspect the log to see whether it is complete before deciding.',
     };
     $('#gap-message').textContent = messages[state.gapChoice];
     $('#gap-reveal').hidden = false;
-    $('#gap-evidence').hidden = false;
     $('#gap-share').hidden = false;
     share.update();
-    saveProgress({ gap: { choice: state.gapChoice, found: state.gapFound } });
+    const previousGap = loadProgress().gap || {};
+    saveProgress({
+      gap: {
+        choice: state.gapChoice,
+        located: state.gapFound ? !state.gapGuided : Boolean(previousGap.located),
+        guided: state.gapGuided || Boolean(previousGap.guided),
+      },
+    });
     renderNext(
       'gap-next',
       "You've investigated three different ways a digitization can mislead a reviewer.",
       '/audit/',
       'Explore the Audit Lab →'
     );
-    renderFieldReport();
+    renderGapPlot();
     if (await ensureGapScan()) renderGapPlot();
   });
 }
@@ -736,51 +979,72 @@ function setupGap() {
 function reportData() {
   const progress = loadProgress();
   const traceChoice = progress.trace?.choice || 'uncertain';
+  const mirrorChoice = progress.trace?.mirrorChoice;
   const trace = state.data.trace;
   let traceLine;
   if (traceChoice === 'uncertain') {
-    traceLine = `You could not tell; Nexus chose ${trace.original.selection} and the reference points to ${trace.original.reference_marker}.`;
+    traceLine = `I could not tell; Nexus chose ${trace.original.selection} and the reference points to ${trace.original.reference_marker}.`;
   } else if (traceChoice === trace.original.selection) {
-    traceLine = `You followed the same trace as Nexus. The reference disagreed (${trace.original.reference_marker}).`;
+    traceLine = `I followed the same trace as Nexus. The reference disagreed (${trace.original.reference_marker}).`;
   } else {
-    traceLine = 'You picked the trace the reference favored. Nexus chose the other.';
+    traceLine = 'I picked the trace the reference favored. Nexus chose the other.';
+  }
+  if (mirrorChoice) {
+    traceLine += ` Mirrored view: I chose ${mirrorChoice === 'uncertain' ? "can't tell" : mirrorChoice}; Nexus chose ${trace.mirror.selection}.`;
   }
   const coverageChoice = progress.coverage?.choice || 'uncertain';
   const coverageLine =
     coverageChoice === 'A'
-      ? 'You investigated the more complete file. Only 14 of 2,001 readings met tolerance.'
+      ? 'I investigated the more complete file. Only 14 of 2,001 readings met tolerance.'
       : coverageChoice === 'B'
-        ? 'You investigated the more accurate file. 188 requested depths were still missing.'
-        : 'You did not accept either file on coverage alone.';
-  const gapFound = progress.gap?.found;
-  const gapLine = gapFound
-    ? 'You located a 25 ft omission hidden behind zero paired error.'
-    : 'A 25 ft omission was hidden behind zero paired error.';
-  return { traceLine, coverageLine, gapLine };
+        ? 'I investigated the more accurate file. 188 requested depths were still missing.'
+        : 'I did not accept either file on coverage alone.';
+  const gapProgress = progress.gap || {};
+  let gapLine;
+  if (gapProgress.guided) {
+    gapLine = 'A guided reveal showed a 25 ft omission hidden behind zero paired error.';
+  } else if (gapProgress.located) {
+    gapLine = 'I located a 25 ft omission hidden behind zero paired error.';
+  } else {
+    gapLine = 'A 25 ft omission was hidden behind zero paired error.';
+  }
+  return {
+    traceLine,
+    coverageLine,
+    gapLine,
+    traceImage: trace.original.image,
+    coveragePct: state.data.coverage.candidates.A.coverage_pct,
+    withinPct: state.data.coverage.candidates.A.within_pct,
+    gapStart: state.data.gap.gap_start_ft,
+    gapStop: state.data.gap.gap_stop_ft,
+    depthStart: state.data.gap.depth_start_ft,
+    depthStop: state.data.gap.depth_stop_ft,
+    missingFeet: state.data.gap.missing_feet,
+  };
 }
 
 function renderFieldReport() {
   const box = $('#field-report');
+  const link = $('#report-link');
   if (!box) return;
   const progress = loadProgress();
-  const complete = ['trace', 'coverage', 'gap'].every(key => progress[key]);
-  if (!complete) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
+  const complete = allComplete(progress);
+  box.hidden = !complete;
+  if (link) link.hidden = !complete;
+  if (!complete) return;
   box.replaceChildren();
   const heading = document.createElement('h2');
-  heading.textContent = 'Your field report';
+  heading.textContent = 'My field report';
   const sub = document.createElement('p');
   sub.className = 'kicker';
-  sub.textContent = '3 investigations completed · stored only in this browser';
+  sub.textContent =
+    'Three ways a measurement can mislead · exploration record, not a professional qualification · stored only in this browser';
   const list = document.createElement('ul');
   list.className = 'report-list';
   const data = reportData();
   for (const [num, title, text] of [
     ['01', 'Visual ambiguity', data.traceLine],
-    ['02', 'Coverage versus accuracy', data.coverageLine],
+    ['02', 'Completeness', data.coverageLine],
     ['03', 'Missing data', data.gapLine],
   ]) {
     const li = document.createElement('li');
@@ -794,7 +1058,20 @@ function renderFieldReport() {
   const note = document.createElement('p');
   note.className = 'note';
   note.textContent =
-    'This is a record of what you explored, not an engineering competence score.';
+    'Would you have noticed? This report records what you explored; it is not an engineering competence score.';
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'link-btn';
+  reset.id = 'reset-progress';
+  reset.textContent = 'Reset my progress';
+  reset.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(PROGRESS_KEY);
+    } catch {
+      /* ignore */
+    }
+    window.location.reload();
+  });
   box.append(heading, sub, list, note);
 
   const shareBlock = document.createElement('div');
@@ -812,12 +1089,13 @@ function renderFieldReport() {
     <p class="share-status" id="report-status" aria-live="polite"></p>
   `;
   box.appendChild(shareBlock);
+  box.appendChild(reset);
   const share = setupShare(
     'report',
     'report',
     () => reportData(),
     () =>
-      "I investigated three ways a well-log digitization can mislead a reviewer. Try the Inkwell Challenge.",
+      'I explored three ways a well-log digitization can mislead a reviewer. Try the Inkwell Challenge.',
     `${window.location.origin}/`
   );
   share.update();
@@ -826,13 +1104,13 @@ function renderFieldReport() {
 /* ---------- boot ---------- */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const mode = document.body.dataset.challenge || 'trace';
-  for (const name of ['trace', 'coverage', 'gap']) {
+  state.mode = document.body.dataset.challenge || 'trace';
+  for (const name of ORDER) {
     const section = document.getElementById(name);
-    if (section) section.hidden = name !== mode;
+    if (section) section.hidden = name !== state.mode;
   }
   document.querySelectorAll('.steps a').forEach(link => {
-    const active = link.dataset.step === mode;
+    const active = link.dataset.step === state.mode;
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'step');
   });
@@ -849,10 +1127,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     main.prepend(p);
     return;
   }
-  if (mode === 'trace') setupTrace();
-  else if (mode === 'coverage') setupCoverage();
-  else if (mode === 'gap') setupGap();
-  document.querySelectorAll('.choice-row button').forEach(button => {
-    button.disabled = false;
-  });
+  if (state.mode === 'trace') setupTrace();
+  else if (state.mode === 'coverage') setupCoverage();
+  else if (state.mode === 'gap') setupGap();
+  renderFieldReport();
+  document
+    .querySelectorAll('.choice-row button, .hotspot')
+    .forEach(button => {
+      button.disabled = false;
+    });
 });

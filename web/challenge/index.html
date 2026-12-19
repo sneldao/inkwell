@@ -30,6 +30,7 @@
         <a href="/challenge/coverage/" data-step="coverage"><b>02</b><span>Completeness</span><em class="step-status"></em></a>
         <a href="/challenge/gap/" data-step="gap"><b>03</b><span>Missing data</span><em class="step-status"></em></a>
       </nav>
+      <p id="report-link" class="report-link" hidden><a href="#field-report">Your field report is ready →</a></p>
 
       <section id="trace" class="challenge">
         <p class="kicker">Challenge 01 · Well log QC · <span id="trace-depth">1,884.5</span> ft · GR</p>
@@ -39,8 +40,13 @@
           above and below the blue markers. Which looks like a continuous curve?
         </p>
         <figure class="scan-figure">
-          <img id="trace-image" alt="Annotated scan crop at 1,884.5 ft with two marked traces, A on the left and B on the right" />
-          <figcaption>Original marked crop · A is the left ring, B is the right ring · Real scan</figcaption>
+          <div class="trace-figure" id="trace-figure">
+            <img id="trace-image" alt="Annotated scan crop at 1,884.5 ft with two marked traces, A on the left and B on the right" />
+            <button type="button" class="hotspot hotspot-a" data-choice="A" aria-label="Choose Trace A" disabled><span>A</span></button>
+            <button type="button" class="hotspot hotspot-b" data-choice="B" aria-label="Choose Trace B" disabled><span>B</span></button>
+            <div class="magnifier" id="trace-lens" aria-hidden="true"></div>
+          </div>
+          <figcaption>Original marked crop · A is the left ring, B is the right ring · Hover or tap the scan to inspect the ink</figcaption>
         </figure>
         <div class="choice-row" id="trace-choices" role="group" aria-label="Choose a trace">
           <button type="button" disabled data-choice="A">Trace A</button>
@@ -64,10 +70,18 @@
           </div>
           <div id="mirror-reveal" class="reveal" hidden></div>
         </div>
+        <div id="trace-compare" class="compare" hidden></div>
 
         <details id="trace-evidence" class="evidence" hidden>
           <summary>Inspect the evidence</summary>
           <div id="trace-evidence-body" class="evidence-body"></div>
+        </details>
+        <details class="evidence teaching">
+          <summary>Use this example in a class or workshop</summary>
+          <div class="evidence-body">
+            <p><strong>Discussion:</strong> Two readings disagree at 1,884.5 ft. What evidence would you need to decide which trace is the gamma-ray measurement?</p>
+            <p class="note">Public example · <a href="https://github.com/sneldao/inkwell/tree/main/data/wvges" rel="noopener">scan, reference LAS and candidate data</a> · <a href="/audit/?well=1200&depth=1884.5&method=filtered">inspect this depth</a> · scans courtesy of the West Virginia Geological and Economic Survey.</p>
+          </div>
         </details>
 
         <div class="share-block" id="trace-share" hidden>
@@ -129,6 +143,13 @@
           <summary>Inspect the evidence</summary>
           <div class="evidence-body" id="coverage-evidence-body"></div>
         </details>
+        <details class="evidence teaching">
+          <summary>Use this example in a class or workshop</summary>
+          <div class="evidence-body">
+            <p><strong>Discussion:</strong> If a file is 98.4% complete but only 0.7% of requested readings are within tolerance, would you accept it? What else would you ask the supplier for?</p>
+            <p class="note">Public example · <a href="https://github.com/sneldao/inkwell/tree/main/data/wvges" rel="noopener">public data</a> · <a href="/audit/?well=668&depth=351&method=baseline">inspect the grid-line failure</a> · scans courtesy of the West Virginia Geological and Economic Survey.</p>
+          </div>
+        </details>
         <div class="share-block" id="coverage-share" hidden>
           <h2>Share the completeness trap</h2>
           <div class="share-modes" role="group" aria-label="Share mode">
@@ -163,21 +184,32 @@
         <div id="gap-reveal" hidden>
           <p class="message" id="gap-message"></p>
           <p class="audit-link"><a id="gap-audit" href="/audit/">Inspect the flagged interval and export its evidence in the Audit Lab →</a></p>
-          <p class="note">Synthetic control — clearly labeled. The candidate is the reference with one 25 ft interval removed.</p>
+          <p class="note">Synthetic control — clearly labeled. The candidate is a synthetic copy with an unknown interval removed; the score only describes paired readings that survived.</p>
           <div class="lens">
-            <label for="gap-lens">Drag the inspection window down the log to find the missing 25 feet</label>
+            <div class="gap-overview" id="gap-overview" aria-hidden="true"></div>
+            <label for="gap-lens">Drag the inspection window down the 500 ft interval, then flag the interval you think is missing</label>
             <input id="gap-lens" type="range" min="1400" max="1900" step="0.25" value="1450" />
             <p class="mono" id="gap-lens-readout"></p>
-            <div id="gap-plot" class="gap-plot" role="img" aria-label="Scan with reference and candidate curves; drag the depth slider to find where the candidate disappears"></div>
+            <div id="gap-plot" class="gap-plot" role="img" aria-label="Scan with reference and candidate curves; drag the depth slider to inspect the log"></div>
             <p id="gap-error" class="error" role="alert" hidden></p>
+            <div class="gap-actions">
+              <button id="gap-flag" class="primary" type="button">Flag this interval</button>
+              <button id="gap-showme" class="secondary" type="button">Show me</button>
+            </div>
             <p id="gap-found" class="found" hidden></p>
           </div>
         </div>
         <div id="gap-next" class="next-step" hidden></div>
-        <div id="field-report" class="field-report" hidden></div>
         <details class="evidence" id="gap-evidence" hidden>
           <summary>Inspect the evidence</summary>
           <div class="evidence-body" id="gap-evidence-body"></div>
+        </details>
+        <details class="evidence teaching">
+          <summary>Use this example in a class or workshop</summary>
+          <div class="evidence-body">
+            <p><strong>Discussion:</strong> If average error is zero because the hardest readings were dropped, how good is the system? What would you check before accepting a score?</p>
+            <p class="note">Clearly labeled synthetic control · <a href="https://github.com/sneldao/inkwell/tree/main/data/wvges" rel="noopener">public data</a> · <a href="/audit/?well=1200&depth=1587.5&case=gap">inspect the synthetic gap</a> · scans courtesy of the West Virginia Geological and Economic Survey.</p>
+          </div>
         </details>
         <div class="share-block" id="gap-share" hidden>
           <h2>Share the missing-data paradox</h2>
@@ -196,6 +228,8 @@
           <p class="share-status" id="gap-status" aria-live="polite"></p>
         </div>
       </section>
+
+      <section id="field-report" class="field-report" hidden></section>
     </main>
 
     <footer class="colophon">

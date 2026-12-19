@@ -1,7 +1,7 @@
 // Static asset worker with one small, optional feedback endpoint.
 // No personal data is required; responses are stored in Cloudflare D1.
 // Retention: rows older than 180 days are deleted by the daily scheduled task.
-// Duplicate submissions are idempotent; per-reviewer and global rate limits apply.
+// Submissions are idempotent by submission_id; per-reviewer and global rate limits apply.
 
 const MAX_BODY = 16 * 1024;
 const RETENTION_DAYS = 180;
@@ -21,12 +21,6 @@ function clean(value, max) {
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-async function digest(value) {
-  const data = new TextEncoder().encode(value);
-  const hash = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 function sqliteTime(minutesAgo) {
@@ -85,32 +79,30 @@ async function saveFeedback(request, env) {
   const role = clean(body.role, 64) || 'prefer-not-to-say';
   const assignment = clean(body.assignment, 128);
   const condition = clean(body.condition, 64) || 'hosted-inkwell';
+  const submissionId = clean(body.submission_id, 128);
+  if (!submissionId) return json({ detail: 'Missing submission_id' }, 400);
   const recordType = clean(body.record_type, 64) || 'hosted-walkthrough';
-  const priorExposure = clean(body.prior_exposure, 32) || 'not-recorded';
-  const sufficiency = clean(body.evidence_sufficiency, 64) || 'not-recorded';
+  const priorRaw = clean(body.prior_exposure, 32);
+  const priorExposure = ['no', 'yes', 'unsure'].includes(priorRaw) ? priorRaw : null;
+  const sufficiencyRaw = clean(body.evidence_sufficiency, 64);
+  const sufficiency = [
+    'yes-presented',
+    'yes-additional',
+    'no',
+    'not-applicable',
+  ].includes(sufficiencyRaw)
+    ? sufficiencyRaw
+    : null;
   const evidenceMissing = clean(body.evidence_missing, 2000);
   const assistance = clean(body.assistance, 300) || 'none';
   const explanation = clean(body.explanation, 2000);
   const status =
     choice === 'uncertain' ? 'abstained' : clean(body.flagged_status, 32);
-  const dedupe = await digest(
-    JSON.stringify([
-      reviewerId,
-      well,
-      assignment,
-      choice,
-      depth,
-      reference,
-      candidate,
-      explanation,
-      priorExposure,
-    ])
-  );
 
   const existing = await env.FEEDBACK_DB.prepare(
-    'SELECT id, created_at FROM review_responses WHERE dedupe_key = ?'
+    'SELECT id, created_at FROM review_responses WHERE submission_id = ?'
   )
-    .bind(dedupe)
+    .bind(submissionId)
     .first();
   if (existing) {
     return json({
@@ -145,7 +137,7 @@ async function saveFeedback(request, env) {
       prior_exposure, elapsed_seconds, completed, choice, missing_count,
       missing_count_derived, flagged_depth_ft, flagged_reference_gapi,
       flagged_candidate_gapi, flagged_status, evidence_sufficiency,
-      evidence_missing, assistance, explanation, quote_permission, dedupe_key
+      evidence_missing, assistance, explanation, quote_permission, submission_id
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
@@ -170,7 +162,7 @@ async function saveFeedback(request, env) {
       assistance,
       explanation,
       body.quote_permission === true ? 1 : 0,
-      dedupe
+      submissionId
     )
     .run();
   return json({ ok: true, id: result.meta.last_row_id, created_at: created }, 201);

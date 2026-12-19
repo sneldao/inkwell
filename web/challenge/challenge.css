@@ -262,3 +262,64 @@ footer.colophon a { color: var(--accent); }
 .report-list p { margin: 0.25rem 0 0; }
 .error { color: var(--danger); font-size: 0.85rem; }
 .error button { margin-left: 0.5rem; }
+
+.trace-figure { position: relative; overflow: hidden; }
+.trace-figure img { display: block; width: 100%; height: auto; }
+.hotspot {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  border: 2px solid var(--amber);
+  background: rgb(232 176 75 / 0.18);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.hotspot span {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 0.85rem var(--sans); color: var(--deep); opacity: 0;
+}
+.hotspot:hover, .hotspot:focus-visible { background: rgb(232 176 75 / 0.55); transform: scale(1.12); }
+.hotspot:hover span, .hotspot:focus-visible span { opacity: 1; }
+.hotspot-a { left: 37.5%; top: 53%; }
+.hotspot-b { left: 82.5%; top: 53%; }
+.hotspot:disabled { opacity: 0.4; cursor: wait; }
+.magnifier {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 3px solid var(--amber);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  background-repeat: no-repeat;
+  z-index: 3;
+}
+.magnifier.active { opacity: 1; }
+
+.compare { margin: 1.2rem 0; }
+.compare h2 { font-size: 1.3rem; }
+.compare table th { text-align: left; }
+.pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 0.5rem; }
+.pair-grid figure { margin: 0; }
+.pair-grid img { width: 100%; height: auto; border: 1px solid var(--rule); background: #fff; }
+.pair-grid figcaption { font-size: 0.78rem; color: var(--ink-soft); margin: 0.3rem 0; }
+
+.gap-overview { margin: 0.6rem 0 0.9rem; }
+.overview-track {
+  position: relative; height: 16px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 8px; overflow: hidden;
+}
+.overview-window {
+  position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: 0.7;
+}
+.overview-labels { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--ink-soft); margin-top: 0.2rem; }
+.gap-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.7rem 0 0.2rem; }
+.report-link { margin: 0 0 1rem; font-weight: 600; }
+.report-link a { color: var(--accent); }
+.field-report .share-block { margin-top: 1rem; }

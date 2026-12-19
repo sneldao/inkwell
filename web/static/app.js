@@ -30,7 +30,7 @@ async function runLoad(work) {
   if (busy) return;
   busy = true;
   const controls = document.querySelectorAll(
-    '#baseline,#filtered,#well,.case-btn,#upload,#export,#acceptance,#copy-finding'
+    '#baseline,#filtered,#well,.case-btn,#upload,#export,#acceptance,#copy-finding,#save-receipt,#copy-request'
   );
   controls.forEach(el => { el.disabled = true; });
   $('#download-las').hidden = true;
@@ -48,6 +48,7 @@ async function runLoad(work) {
     controls.forEach(el => {
       el.disabled = !state.report && el.id !== 'well';
     });
+    updateEvidenceActions();
   }
 }
 
@@ -884,7 +885,7 @@ function renderAll() {
     `${report.task.provenance.attribution}. ${report.task.notes}`;
   $('#export').disabled = false;
   $('#acceptance').disabled = false;
-  $('#copy-finding').disabled = false;
+  updateEvidenceActions();
 }
 
 function showError(err) {
@@ -896,6 +897,95 @@ function showError(err) {
 
 function currentTaskId() {
   return state.report?.task.task_id ?? $('#well').value;
+}
+
+function updateEvidenceActions() {
+  const button = $('#copy-finding');
+  if (!button) return;
+  const receipt = $('#save-receipt');
+  const request = $('#copy-request');
+  if (!state.report) {
+    button.disabled = true;
+    if (receipt) receipt.disabled = true;
+    if (request) request.disabled = true;
+    return;
+  }
+  const replayable = Boolean(
+    state.report.candidate.method || state.report.candidate.case
+  );
+  if (state.aligned) {
+    button.disabled = true;
+    button.title =
+      'Alignment preview is display-only; return to original depths for evidence actions.';
+    if (receipt) {
+      receipt.disabled = true;
+      receipt.title = 'Alignment preview is display-only; return to original depths.';
+    }
+    if (request) {
+      request.disabled = true;
+      request.title = 'Alignment preview is display-only; return to original depths.';
+    }
+    return;
+  }
+  if (receipt) {
+    receipt.disabled = false;
+    receipt.title = replayable
+      ? 'Download a local discrepancy receipt image for the selected depth.'
+      : 'Download a local evidence receipt (uploaded candidate; not a public finding).';
+  }
+  if (request) {
+    request.disabled = false;
+    request.title = 'Copy a supplier return request for the selected depth.';
+  }
+  if (!replayable) {
+    button.disabled = true;
+    button.textContent = 'Copy finding link';
+    button.title =
+      'Uploaded candidates are not part of the public replay; use Export JSON or the local receipt instead.';
+    return;
+  }
+  button.disabled = false;
+  button.title =
+    'Copy a permalink to this well, method/case and original depth.';
+}
+
+function findingDepth() {
+  if (!state.report) return null;
+  if (state.cursor !== null && state.report.samples[state.cursor]) {
+    return state.report.samples[state.cursor][0];
+  }
+  return (
+    state.report.metrics.max_error_depth_ft ??
+    state.report.task.depth_start_ft
+  );
+}
+
+async function saveReceipt() {
+  if (!state.report || !window.InkwellReceipt) return;
+  const button = $('#save-receipt');
+  const original = button.textContent;
+  try {
+    await window.InkwellReceipt.download(state.report, findingDepth());
+    button.textContent = 'Receipt saved';
+  } catch {
+    button.textContent = 'Receipt failed';
+  }
+  setTimeout(() => { button.textContent = original; }, 1800);
+}
+
+async function copyRequest() {
+  if (!state.report || !window.InkwellReceipt) return;
+  const button = $('#copy-request');
+  const original = button.textContent;
+  try {
+    await navigator.clipboard.writeText(
+      window.InkwellReceipt.requestText(state.report, findingDepth())
+    );
+    button.textContent = 'Request copied';
+  } catch {
+    button.textContent = 'Copy failed';
+  }
+  setTimeout(() => { button.textContent = original; }, 1800);
 }
 
 function findingLink() {
@@ -1257,6 +1347,7 @@ function boot() {
     state.aligned = !state.aligned;
     renderInspector();
     renderPlot();
+    updateEvidenceActions();
     if (state.cursor !== null) setCursor(state.cursor);
   });
 
@@ -1274,6 +1365,8 @@ function boot() {
 
   $('#export').addEventListener('click', exportReport);
   $('#copy-finding').addEventListener('click', copyFinding);
+  $('#save-receipt').addEventListener('click', saveReceipt);
+  $('#copy-request').addEventListener('click', copyRequest);
   $('#acceptance').addEventListener('click', openBrief);
   $('#close-report').addEventListener('click', () => $('#handoff').close());
   $('#print-report').addEventListener('click', () => window.print());

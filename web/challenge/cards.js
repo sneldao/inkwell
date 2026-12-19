@@ -60,6 +60,13 @@
     ctx.closePath();
   }
 
+  function modeOf(width, height) {
+    const ratio = height / width;
+    return ratio > 1.6 ? 'story' : ratio > 1.2 ? 'portrait' : 'landscape';
+  }
+
+  // Width-based header metrics; returns the conservative bottom of the header
+  // region so titles never collide with the wordmark or metadata line.
   function header(ctx, width, height, meta) {
     const pad = width * 0.06;
     const top = width * 0.05;
@@ -71,21 +78,24 @@
     ctx.font = `700 ${brandSize}px ${SANS}`;
     ctx.textBaseline = 'alphabetic';
     ctx.fillText('Persidian  /  Inkwell', pad + 20, top + brandSize);
+    let stacked = false;
     if (meta) {
       ctx.font = `${metaSize}px ${MONO}`;
       const brandWidth = ctx.measureText('Persidian  /  Inkwell').width;
       const metaWidth = ctx.measureText(meta).width;
       const right = width - pad;
       ctx.fillStyle = C.mint;
-      ctx.textAlign = 'right';
       if (brandWidth + metaWidth + width * 0.08 < right - pad) {
+        ctx.textAlign = 'right';
         ctx.fillText(meta, right, top + brandSize * 0.8);
+        ctx.textAlign = 'left';
       } else {
         ctx.textAlign = 'left';
         ctx.fillText(meta, pad + 20, top + brandSize + metaSize * 1.35);
+        stacked = true;
       }
-      ctx.textAlign = 'left';
     }
+    return top + brandSize * 1.15 + (stacked ? metaSize * 1.6 : 0);
   }
 
   function footer(ctx, width, height, left, right) {
@@ -122,41 +132,82 @@
     if (image) ctx.drawImage(image, x, y, w, h);
   }
 
+  function proportionalBar(ctx, x, y, w, h, fraction, color) {
+    ctx.fillStyle = C.deep;
+    rounded(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    const clamped = Math.min(1, Math.max(0, fraction));
+    const filled = w * clamped;
+    if (filled <= 0) return;
+    ctx.fillStyle = color;
+    if (filled > h) {
+      rounded(ctx, x, y, filled, h, h / 2);
+      ctx.fill();
+    } else {
+      // Preserve proportional width for tiny values instead of forcing a blob.
+      ctx.fillRect(x, y, Math.max(0.5, filled), h);
+    }
+  }
+
+  function gapStrip(ctx, x, y, w, h, data) {
+    const start = Number(data.depthStart ?? 1400);
+    const stop = Number(data.depthStop ?? 1900);
+    const gStart = Number(data.gapStart ?? 1575);
+    const gStop = Number(data.gapStop ?? 1600);
+    const span = stop - start;
+    ctx.fillStyle = C.deep;
+    rounded(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.fillStyle = C.mint;
+    rounded(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    const gx = x + (w * (gStart - start)) / span;
+    const gw = Math.max(2, (w * (gStop - gStart)) / span);
+    ctx.fillStyle = C.amber;
+    ctx.fillRect(gx, y - 2, gw, h + 4);
+    ctx.fillStyle = C.soft;
+    ctx.font = `${Math.round(w * 0.032)}px ${MONO}`;
+    ctx.fillText(`${start} ft`, x, y + h + w * 0.035);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${stop} ft`, x + w, y + h + w * 0.035);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.amber;
+    ctx.fillText(
+      `missing ${Number(data.missingFeet ?? 25).toFixed(0)} ft`,
+      gx + gw / 2,
+      y - w * 0.015
+    );
+    ctx.textAlign = 'left';
+  }
+
   async function renderTrace(ctx, width, height, data, image) {
     const pad = width * 0.06;
-    const ratio = height / width;
-    const mode = ratio > 1.6 ? 'story' : ratio > 1.2 ? 'portrait' : 'landscape';
+    const mode = modeOf(width, height);
     const challenge = data.variant === 'challenge';
-    const layout = {
-      landscape: {
-        titleSize: 0.052, titleY: 0.17, lineH: 0.075,
-        imgTop: challenge ? 0.27 : 0.255, imgH: challenge ? 0.43 : 0.33,
-        rowY: 0.635, valueY: 0.705, msgY: 0.81, ctaY: 0.89, msgSize: 0.02,
-      },
-      portrait: {
-        titleSize: 0.07, titleY: 0.145, lineH: 0.082,
-        imgTop: 0.27, imgH: challenge ? 0.36 : 0.31,
-        rowY: 0.63, valueY: 0.672, msgY: 0.77, ctaY: 0.855, msgSize: 0.03,
-      },
-      story: {
-        titleSize: 0.07, titleY: 0.14, lineH: 0.082,
-        imgTop: 0.27, imgH: challenge ? 0.36 : 0.32,
-        rowY: 0.65, valueY: 0.69, msgY: 0.78, ctaY: 0.86, msgSize: 0.03,
-      },
-    }[mode];
-    header(ctx, width, height, `WELL LOG QC  /  ${data.depth} FT`);
-    ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * layout.titleSize)}px ${SERIF}`;
-    const title =
+    const headerBottom = header(ctx, width, height, `WELL LOG QC  /  ${data.depth} FT`);
+    const titleSize = Math.round(width * (mode === 'landscape' ? 0.05 : 0.066));
+    const titleLines =
       mode === 'landscape'
         ? ['Which trace would you trust?']
         : ['Which trace', 'would you trust?'];
-    drawLines(ctx, title, pad, height * layout.titleY, width * layout.lineH);
+    const lineH = width * (mode === 'landscape' ? 0.062 : 0.076);
+    const titleY = Math.max(
+      height * (mode === 'landscape' ? 0.17 : 0.14),
+      headerBottom + titleSize * 1.05
+    );
+    ctx.fillStyle = C.paper;
+    ctx.font = `700 ${titleSize}px ${SERIF}`;
+    const titleBottom = drawLines(ctx, titleLines, pad, titleY, lineH);
 
-    const imgTop = height * layout.imgTop;
-    let imgW = Math.min(width - pad * 2, height * layout.imgH * 2);
-    let imgH = imgW / 2;
-    if (mode === 'landscape' && !challenge) imgW = imgH * 2;
+    const bottomLimit = height * (challenge ? 0.78 : mode === 'landscape' ? 0.58 : 0.52);
+    const imgTop = titleBottom + height * (mode === 'landscape' ? 0.02 : 0.03);
+    const maxH = Math.max(80, bottomLimit - imgTop);
+    const targetH = height * (challenge ? (mode === 'landscape' ? 0.42 : 0.34) : mode === 'landscape' ? 0.31 : 0.28);
+    let imgH = Math.min(targetH, maxH);
+    let imgW = Math.min(width - pad * 2, imgH * 2);
+    imgH = imgW / 2;
+    if (mode === 'landscape' && !challenge) imgW = Math.min(imgW, width * 0.42);
+    imgH = imgW / 2;
     const imgX = (width - imgW) / 2;
     imagePanel(ctx, image, imgX, imgTop, imgW, imgH);
     const imgMid = imgTop + imgH / 2;
@@ -175,12 +226,17 @@
     badge(ctx, rx, imgMid, r, 'B');
 
     if (challenge) {
+      const ctaY = height * (mode === 'landscape' ? 0.84 : 0.85);
       ctx.fillStyle = C.paper;
-      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.03 : 0.038))}px ${SERIF}`;
-      ctx.fillText('What would you choose?', pad, height * layout.ctaY);
+      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.028 : 0.036))}px ${SERIF}`;
+      ctx.fillText('What would you choose?', pad, ctaY);
       ctx.fillStyle = C.soft;
-      ctx.font = `${Math.round(width * 0.018)}px ${MONO}`;
-      ctx.fillText('Real scan  ·  No signup  ·  30 seconds', pad, height * layout.ctaY + width * 0.032);
+      ctx.font = `${Math.round(width * 0.017)}px ${MONO}`;
+      ctx.fillText(
+        'Real scan  ·  No signup  ·  30 seconds',
+        pad,
+        ctaY + width * 0.025
+      );
       footer(
         ctx,
         width,
@@ -191,31 +247,35 @@
       return;
     }
 
-    const rowY = height * layout.rowY;
-    const cols = [
+    const rowY = Math.max(
+      imgTop + imgH + height * 0.045,
+      height * (mode === 'landscape' ? 0.63 : 0.63)
+    );
+    const valueY = rowY + width * 0.042;
+    const colW = (width - pad * 2) / 3;
+    [
       ['MY PICK', data.choice],
       ['NEXUS', data.nexus],
       ['REFERENCE', data.reference],
-    ];
-    const colW = (width - pad * 2) / 3;
-    cols.forEach(([label, value], i) => {
+    ].forEach(([label, value], i) => {
       const x = pad + colW * i + colW / 2;
       ctx.textAlign = 'center';
       ctx.fillStyle = C.soft;
-      ctx.font = `${Math.round(width * 0.018)}px ${MONO}`;
+      ctx.font = `${Math.round(width * 0.016)}px ${MONO}`;
       ctx.fillText(label, x, rowY);
       ctx.fillStyle = C.paper;
-      ctx.font = `700 ${Math.round(width * 0.045)}px ${SERIF}`;
-      ctx.fillText(value, x, height * layout.valueY);
+      ctx.font = `700 ${Math.round(width * 0.04)}px ${SERIF}`;
+      ctx.fillText(value, x, valueY);
       ctx.textAlign = 'left';
     });
     ctx.fillStyle = C.amber;
-    ctx.font = `700 ${Math.round(width * layout.msgSize)}px ${SERIF}`;
-    const msgLines = wrap(ctx, data.message, width - pad * 2);
-    drawLines(ctx, msgLines, pad, height * layout.msgY, width * 0.036);
+    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.021 : 0.028))}px ${SERIF}`;
+    const msgY = valueY + height * 0.075;
+    drawLines(ctx, wrap(ctx, data.message, width - pad * 2), pad, msgY, width * 0.032);
+    const ctaY = height * (mode === 'landscape' ? 0.875 : 0.85);
     ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.03 : 0.038))}px ${SERIF}`;
-    ctx.fillText('What would you choose?', pad, height * layout.ctaY);
+    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.036))}px ${SERIF}`;
+    ctx.fillText('What would you choose?', pad, ctaY);
     footer(
       ctx,
       width,
@@ -227,24 +287,31 @@
 
   function renderCoverage(ctx, width, height, data) {
     const pad = width * 0.06;
-    const ratio = height / width;
-    const mode = ratio > 1.6 ? 'story' : ratio > 1.2 ? 'portrait' : 'landscape';
+    const mode = modeOf(width, height);
     const challenge = data.variant === 'challenge';
-    header(ctx, width, height, 'THE COMPLETENESS TRAP  /  02');
-    const titleSize = Math.round(width * (mode === 'landscape' ? 0.055 : 0.062));
-    const titleY = height * (mode === 'landscape' ? 0.185 : 0.135);
-    const lineH = width * 0.07;
-    ctx.fillStyle = C.paper;
-    ctx.font = `700 ${titleSize}px ${SERIF}`;
-    const title = challenge
+    const headerBottom = header(ctx, width, height, 'THE COMPLETENESS TRAP  /  02');
+    const titleSize = Math.round(width * (mode === 'landscape' ? 0.052 : 0.06));
+    const titleLines = challenge
       ? mode === 'landscape'
         ? ['Would you buy the more complete file?']
         : ['Would you buy the', 'more complete file?']
       : mode === 'landscape'
         ? ['The completeness trap']
         : ['The completeness', 'trap'];
-    const titleBottom = drawLines(ctx, title, pad, titleY, lineH);
-    const statY = Math.max(titleBottom + height * 0.045, height * (mode === 'landscape' ? 0.33 : 0.29));
+    const lineH = width * 0.068;
+    const titleY = Math.max(
+      height * (mode === 'landscape' ? 0.18 : 0.13),
+      headerBottom + titleSize * 1.05
+    );
+    ctx.fillStyle = C.paper;
+    ctx.font = `700 ${titleSize}px ${SERIF}`;
+    const titleBottom = drawLines(ctx, titleLines, pad, titleY, lineH);
+
+    const statSize = Math.round(width * (mode === 'landscape' ? 0.08 : 0.085));
+    const statY = Math.max(
+      titleBottom + statSize * 0.85,
+      height * (mode === 'landscape' ? 0.3 : 0.27)
+    );
     const leftX = pad;
     const rightX = width / 2 + width * 0.02;
     const leftValue = challenge
@@ -253,60 +320,45 @@
     const rightValue = challenge
       ? `${data.coverageB.toFixed(2)}%`
       : `${data.withinPct.toFixed(2)}%`;
-    const statSize = Math.round(width * (mode === 'landscape' ? 0.085 : 0.09));
+    const labelPrefix = challenge ? '' : `${data.candidateLabel || 'CANDIDATE'} · `;
     ctx.fillStyle = C.amber;
     ctx.font = `700 ${statSize}px ${SERIF}`;
     ctx.fillText(leftValue, leftX, statY);
     ctx.fillText(rightValue, rightX, statY);
     ctx.fillStyle = C.soft;
-    ctx.font = `${Math.round(width * 0.018)}px ${MONO}`;
+    ctx.font = `${Math.round(width * 0.017)}px ${MONO}`;
     ctx.fillText(
-      challenge ? 'COVERAGE · CANDIDATE A' : 'COMPLETE',
+      challenge ? 'COVERAGE · CANDIDATE A' : `${labelPrefix}COMPLETE`,
       leftX,
-      statY + width * 0.032
+      statY + width * 0.03
     );
     ctx.fillText(
-      challenge ? 'COVERAGE · CANDIDATE B' : 'WITHIN TOLERANCE',
+      challenge ? 'COVERAGE · CANDIDATE B' : `${labelPrefix}WITHIN TOLERANCE`,
       rightX,
-      statY + width * 0.032
+      statY + width * 0.03
     );
 
     const barX = pad;
     const barW = width - pad * 2;
-    const barH = Math.max(14, Math.round(height * 0.018));
-    const barY = statY + height * (mode === 'landscape' ? 0.075 : 0.07);
-    const drawBar = (y, fraction, color) => {
-      ctx.fillStyle = C.deep;
-      rounded(ctx, barX, y, barW, barH, barH / 2);
-      ctx.fill();
-      ctx.fillStyle = color;
-      rounded(
-        ctx,
-        barX,
-        y,
-        Math.max(barH, barW * Math.min(1, Math.max(0, fraction))),
-        barH,
-        barH / 2
-      );
-      ctx.fill();
-    };
-    const labelSize = Math.round(width * 0.018);
+    const barH = Math.max(14, Math.round(height * 0.017));
+    const barY = statY + width * 0.055;
+    const labelSize = Math.round(width * 0.017);
     if (challenge) {
-      drawBar(barY, data.coverageA / 100, C.mint);
+      proportionalBar(ctx, barX, barY, barW, barH, data.coverageA / 100, C.mint);
       ctx.fillStyle = C.soft;
       ctx.font = `${labelSize}px ${MONO}`;
-      const l1y = barY + barH + width * 0.027;
+      const l1y = barY + barH + width * 0.026;
       ctx.fillText('Candidate A · more returned readings', barX, l1y);
-      const bar2Y = l1y + width * 0.032;
-      drawBar(bar2Y, data.coverageB / 100, C.amber);
-      const l2y = bar2Y + barH + width * 0.027;
+      const bar2Y = l1y + width * 0.03;
+      proportionalBar(ctx, barX, bar2Y, barW, barH, data.coverageB / 100, C.amber);
+      const l2y = bar2Y + barH + width * 0.026;
       ctx.fillText('Candidate B · lower coverage', barX, l2y);
       ctx.fillStyle = C.paper;
-      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.03 : 0.036))}px ${SERIF}`;
-      ctx.fillText('Which would you investigate?', pad, l2y + height * 0.075);
+      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.034))}px ${SERIF}`;
+      ctx.fillText('Which would you investigate?', pad, l2y + height * 0.065);
       ctx.fillStyle = C.amber;
-      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.028 : 0.032))}px ${SERIF}`;
-      ctx.fillText('Is coverage enough to accept either?', pad, l2y + height * 0.14);
+      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.024 : 0.03))}px ${SERIF}`;
+      ctx.fillText('Is coverage enough to accept either?', pad, l2y + height * 0.125);
       footer(
         ctx,
         width,
@@ -316,30 +368,30 @@
       );
       return;
     }
-    drawBar(barY, data.coveragePct / 100, C.mint);
+    proportionalBar(ctx, barX, barY, barW, barH, data.coveragePct / 100, C.mint);
     ctx.fillStyle = C.soft;
     ctx.font = `${labelSize}px ${MONO}`;
-    const l1y = barY + barH + width * 0.027;
+    const l1y = barY + barH + width * 0.026;
     ctx.fillText(
       `${Number(data.returned).toLocaleString('en-US')} readings returned`,
       barX,
       l1y
     );
-    const bar2Y = l1y + width * 0.032;
-    drawBar(bar2Y, data.withinPct / 100, C.amber);
-    const l2y = bar2Y + barH + width * 0.027;
+    const bar2Y = l1y + width * 0.03;
+    proportionalBar(ctx, barX, bar2Y, barW, barH, data.withinPct / 100, C.amber);
+    const l2y = bar2Y + barH + width * 0.026;
     ctx.fillStyle = C.amber;
     ctx.fillText(
-      `Only ${Number(data.within).toLocaleString('en-US')} within tolerance`,
+      data.takeaway || `Only ${Number(data.within).toLocaleString('en-US')} within tolerance`,
       barX,
       l2y
     );
     ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.03 : 0.036))}px ${SERIF}`;
+    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.034))}px ${SERIF}`;
     ctx.fillText(
       'Would you have accepted this file?',
       pad,
-      Math.min(l2y + height * 0.075, height * 0.82)
+      Math.min(l2y + height * 0.065, height * 0.82)
     );
     const label = data.exploratory
       ? `Exploratory ±${Number(data.tolerance).toFixed(1)} GAPI  ·  benchmark ±12.5`
@@ -349,40 +401,56 @@
 
   function renderGap(ctx, width, height, data) {
     const pad = width * 0.06;
-    const ratio = height / width;
-    const mode = ratio > 1.6 ? 'story' : ratio > 1.2 ? 'portrait' : 'landscape';
+    const mode = modeOf(width, height);
     const challenge = data.variant === 'challenge';
-    header(ctx, width, height, 'THE MISSING-DATA PARADOX  /  03');
-    ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.06 : 0.068))}px ${SERIF}`;
-    const title = challenge
+    const headerBottom = header(ctx, width, height, 'THE MISSING-DATA PARADOX  /  03');
+    const titleSize = Math.round(width * (mode === 'landscape' ? 0.052 : 0.06));
+    const titleLines = challenge
       ? mode === 'landscape'
         ? ['Would you accept this file?']
         : ['Would you accept', 'this file?']
       : mode === 'landscape'
         ? ['The missing-data paradox']
         : ['The missing-data', 'paradox'];
-    const titleY = height * (mode === 'landscape' ? 0.19 : 0.145);
-    drawLines(ctx, title, pad, titleY, width * 0.078);
+    const lineH = width * 0.068;
+    const titleY = Math.max(
+      height * (mode === 'landscape' ? 0.18 : 0.13),
+      headerBottom + titleSize * 1.05
+    );
+    ctx.fillStyle = C.paper;
+    ctx.font = `700 ${titleSize}px ${SERIF}`;
+    const titleBottom = drawLines(ctx, titleLines, pad, titleY, lineH);
 
-    const statY = height * (mode === 'landscape' ? 0.36 : 0.3);
+    const statSize = Math.round(width * (mode === 'landscape' ? 0.078 : 0.082));
+    const statY = Math.max(
+      titleBottom + statSize * 0.85,
+      height * (mode === 'landscape' ? 0.3 : 0.27)
+    );
     const leftX = pad;
     const rightX = width / 2 + width * 0.02;
     ctx.fillStyle = C.mint;
-    ctx.font = `700 ${Math.round(width * 0.09)}px ${SERIF}`;
+    ctx.font = `700 ${statSize}px ${SERIF}`;
     ctx.fillText(`${Number(data.mae).toFixed(2)} GAPI`, leftX, statY);
-    if (challenge) {
-      ctx.fillText(Number(data.pearsonR).toFixed(3), rightX, statY);
-    } else {
-      ctx.fillText(`${Number(data.missingFeet).toFixed(0)} FEET`, rightX, statY);
-    }
+    ctx.fillText(
+      challenge
+        ? Number(data.pearsonR).toFixed(3)
+        : `${Number(data.missingFeet).toFixed(0)} FEET`,
+      rightX,
+      statY
+    );
     ctx.fillStyle = C.soft;
-    ctx.font = `${Math.round(width * 0.02)}px ${MONO}`;
-    ctx.fillText('AVERAGE ERROR', leftX, statY + width * 0.035);
-    ctx.fillText(challenge ? 'CORRELATION' : 'MISSING DATA', rightX, statY + width * 0.035);
+    ctx.font = `${Math.round(width * 0.018)}px ${MONO}`;
+    ctx.fillText('AVERAGE ERROR', leftX, statY + width * 0.032);
+    ctx.fillText(
+      challenge ? 'CORRELATION' : 'MISSING DATA',
+      rightX,
+      statY + width * 0.032
+    );
 
+    const labelY = statY + width * 0.032;
+    const nextY = labelY + height * (mode === 'landscape' ? 0.075 : 0.065);
     ctx.fillStyle = C.paper;
-    ctx.font = `${Math.round(width * (mode === 'landscape' ? 0.028 : 0.032))}px ${SERIF}`;
+    ctx.font = `${Math.round(width * (mode === 'landscape' ? 0.024 : 0.03))}px ${SERIF}`;
     const lines = wrap(
       ctx,
       challenge
@@ -390,14 +458,18 @@
         : 'Accuracy only tells you about the readings that survived.',
       width - pad * 2
     );
-    drawLines(ctx, lines, pad, statY + height * (mode === 'landscape' ? 0.16 : 0.14), width * 0.045);
+    const textBottom = drawLines(ctx, lines, pad, nextY, width * 0.04);
+    if (!challenge) {
+      const stripY = textBottom + height * (mode === 'landscape' ? 0.035 : 0.045);
+      gapStrip(ctx, pad, stripY, width - pad * 2, Math.max(10, height * 0.014), data);
+    }
 
     ctx.fillStyle = C.amber;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.032 : 0.04))}px ${SERIF}`;
+    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.034))}px ${SERIF}`;
     ctx.fillText(
       challenge ? 'Find the hidden gap' : 'Synthetic control  ·  Try the audit',
       pad,
-      Math.min(statY + height * (mode === 'landscape' ? 0.3 : 0.27), height * 0.83)
+      height * (mode === 'landscape' ? 0.86 : 0.82)
     );
     footer(
       ctx,
@@ -408,47 +480,85 @@
     );
   }
 
-  function renderReport(ctx, width, height, data) {
+  function renderReport(ctx, width, height, data, traceImage) {
     const pad = width * 0.06;
-    const ratio = height / width;
-    const mode = ratio > 1.6 ? 'story' : ratio > 1.2 ? 'portrait' : 'landscape';
-    header(ctx, width, height, 'YOUR FIELD REPORT  /  3 INVESTIGATIONS');
+    const mode = modeOf(width, height);
+    const headerBottom = header(ctx, width, height, 'YOUR FIELD REPORT  /  3 INVESTIGATIONS');
+    const titleSize = Math.round(width * (mode === 'landscape' ? 0.056 : 0.064));
+    const titleY = Math.max(
+      height * (mode === 'landscape' ? 0.18 : 0.13),
+      headerBottom + titleSize * 1.05
+    );
     ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.062 : 0.07))}px ${SERIF}`;
-    ctx.fillText('Your field report', pad, height * (mode === 'landscape' ? 0.19 : 0.14));
+    ctx.font = `700 ${titleSize}px ${SERIF}`;
+    ctx.fillText('Your field report', pad, titleY);
     ctx.fillStyle = C.amber;
-    ctx.font = `${Math.round(width * 0.02)}px ${MONO}`;
-    ctx.fillText('3 investigations completed', pad, height * (mode === 'landscape' ? 0.25 : 0.185));
+    ctx.font = `${Math.round(width * 0.018)}px ${MONO}`;
+    ctx.fillText('Three ways a measurement can mislead', pad, titleY + width * 0.035);
 
     const items = [
-      ['01', 'Visual ambiguity', data.traceLine],
-      ['02', 'Coverage versus accuracy', data.coverageLine],
-      ['03', 'Missing data', data.gapLine],
+      ['01', 'Visual ambiguity', data.traceLine, 'trace'],
+      ['02', 'Completeness', data.coverageLine, 'coverage'],
+      ['03', 'Missing data', data.gapLine, 'gap'],
     ];
-    const startY = height * (mode === 'landscape' ? 0.36 : 0.27);
-    const step = height * (mode === 'landscape' ? 0.18 : 0.16);
-    items.forEach(([num, heading, text], i) => {
+    const startY = titleY + height * (mode === 'landscape' ? 0.13 : 0.105);
+    const step = height * (mode === 'landscape' ? 0.17 : 0.175);
+    const thumbW = width * (mode === 'landscape' ? 0.11 : 0.19);
+    const thumbH = thumbW * 0.56;
+    items.forEach(([num, heading, text, kind], i) => {
       const y = startY + step * i;
+      // Miniature evidence visual
+      const tx = pad;
+      const ty = y - thumbH * 0.55;
+      ctx.fillStyle = '#ffffff';
+      rounded(ctx, tx - 3, ty - 3, thumbW + 6, thumbH + 6, 4);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(tx, ty, thumbW, thumbH);
+      ctx.clip();
+      if (kind === 'trace' && traceImage) {
+        ctx.drawImage(traceImage, tx, ty, thumbW, thumbH);
+        ctx.fillStyle = C.amber;
+        ctx.beginPath();
+        ctx.arc(tx + thumbW * 0.38, ty + thumbH * 0.52, 4, 0, Math.PI * 2);
+        ctx.arc(tx + thumbW * 0.83, ty + thumbH * 0.52, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'coverage') {
+        ctx.fillStyle = C.teal;
+        ctx.fillRect(tx, ty, thumbW, thumbH);
+        proportionalBar(ctx, tx + 8, ty + thumbH * 0.3, thumbW - 16, 6, 0.984, C.mint);
+        proportionalBar(ctx, tx + 8, ty + thumbH * 0.62, thumbW - 16, 6, 0.007, C.amber);
+      } else {
+        ctx.fillStyle = C.teal;
+        ctx.fillRect(tx, ty, thumbW, thumbH);
+        ctx.fillStyle = C.mint;
+        ctx.fillRect(tx + 8, ty + thumbH * 0.5, thumbW - 16, 5);
+        ctx.fillStyle = C.amber;
+        ctx.fillRect(tx + thumbW * 0.55, ty + thumbH * 0.36, thumbW * 0.12, thumbH * 0.28);
+      }
+      ctx.restore();
+      const textX = tx + thumbW + width * 0.03;
       ctx.fillStyle = C.amber;
-      ctx.font = `700 ${Math.round(width * 0.026)}px ${MONO}`;
-      ctx.fillText(num, pad, y);
+      ctx.font = `700 ${Math.round(width * 0.022)}px ${MONO}`;
+      ctx.fillText(num, textX, y);
       ctx.fillStyle = C.paper;
-      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.03 : 0.036))}px ${SERIF}`;
-      ctx.fillText(heading, pad + width * 0.075, y);
+      ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.032))}px ${SERIF}`;
+      ctx.fillText(heading, textX + width * 0.045, y);
       ctx.fillStyle = C.soft;
-      ctx.font = `${Math.round(width * (mode === 'landscape' ? 0.02 : 0.025))}px ${SANS}`;
-      const lines = wrap(ctx, text, width - pad * 2 - width * 0.075);
-      drawLines(ctx, lines, pad + width * 0.075, y + width * 0.032, width * 0.03);
+      ctx.font = `${Math.round(width * (mode === 'landscape' ? 0.018 : 0.023))}px ${SANS}`;
+      const lines = wrap(ctx, text, width - pad - textX - width * 0.045);
+      drawLines(ctx, lines, textX, y + width * 0.028, width * 0.028);
     });
     ctx.fillStyle = C.paper;
-    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.028 : 0.034))}px ${SERIF}`;
-    ctx.fillText('Explore the Audit Lab', pad, height * (mode === 'landscape' ? 0.88 : 0.85));
+    ctx.font = `700 ${Math.round(width * (mode === 'landscape' ? 0.026 : 0.032))}px ${SERIF}`;
+    ctx.fillText('Would you have noticed?', pad, height * (mode === 'landscape' ? 0.85 : 0.84));
     footer(
       ctx,
       width,
       height,
       'inkwell.persidian.com/audit/',
-      'Persidian / Inkwell  ·  WVGES public examples'
+      'Exploration record  ·  Persidian / Inkwell  ·  WVGES'
     );
   }
 
@@ -470,7 +580,8 @@
     } else if (type === 'gap') {
       renderGap(ctx, format.width, format.height, data);
     } else if (type === 'report') {
-      renderReport(ctx, format.width, format.height, data);
+      const traceImage = data.traceImage ? await loadImage(data.traceImage) : null;
+      renderReport(ctx, format.width, format.height, data, traceImage);
     } else {
       throw new Error(`Unknown card type: ${type}`);
     }

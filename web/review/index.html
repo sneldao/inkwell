@@ -59,14 +59,6 @@
               <option value="other">Other</option>
             </select>
           </label>
-          <label class="field" for="prior-exposure">
-            Have you previously seen this example in an Inkwell challenge or demonstration?
-            <select id="prior-exposure">
-              <option value="no">No</option>
-              <option value="yes">Yes</option>
-              <option value="unsure">Unsure</option>
-            </select>
-          </label>
           <button id="begin" class="primary" type="button" disabled>Begin review</button>
         </div>
         <p class="attribution">
@@ -146,10 +138,21 @@
                 <button id="flag-reading" class="secondary" type="button">Flag this reading</button>
                 <p id="flag-summary" class="flag-summary mono" aria-live="polite">No reading flagged yet.</p>
               </div>
+              <label class="field" for="prior-exposure">
+                Before this session, had you seen this example (the assigned well and
+                window above) in an Inkwell challenge or demonstration?
+                <select id="prior-exposure" required>
+                  <option value="">Select an answer…</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="unsure">Unsure</option>
+                </select>
+              </label>
               <label class="field" for="evidence-sufficiency">
                 Would this evidence be sufficient for you to request a correction from a
                 digitization supplier?
-                <select id="evidence-sufficiency">
+                <select id="evidence-sufficiency" required>
+                  <option value="">Select an answer…</option>
                   <option value="yes-presented">Yes, as presented</option>
                   <option value="yes-additional">Yes, with additional information</option>
                   <option value="no">No</option>

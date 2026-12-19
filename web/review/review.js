@@ -3,7 +3,7 @@
 const $ = sel => document.querySelector(sel);
 const COLORS = { a: '#c1440e', b: '#1d4ed8', ref: '#12756e' };
 const CSV_COLUMNS = [
-  'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
+  'submission_id', 'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
   'completed', 'choice', 'missing_count', 'missing_count_derived', 'depth_ft',
   'reference_gapi', 'candidate_gapi', 'assistance', 'reason', 'record_type',
   'prior_exposure', 'evidence_sufficiency', 'evidence_missing',
@@ -418,6 +418,7 @@ function flagReading() {
 
 async function submitReview(ev) {
   ev.preventDefault();
+  const submittedAt = Date.now();
   const errorBox = $('#form-error');
   const form = $('#response-form');
   const choice = form.querySelector('input[name="choice"]:checked')?.value;
@@ -432,10 +433,28 @@ async function submitReview(ev) {
   if (chosenKey && state.flag && state.flag.key !== chosenKey) {
     return fail('The flagged reading belongs to the other file; flag it again for your selected file.');
   }
-  if (!chosenKey) state.flag = null;
+  const priorExposure = $('#prior-exposure').value;
+  const sufficiency = $('#evidence-sufficiency').value;
+  if (!priorExposure) return fail('Answer the prior-exposure question before finishing.');
+  if (!sufficiency) return fail('Answer the evidence-sufficiency question before finishing.');
   errorBox.hidden = true;
-  const assistanceNote = $('#assistance-note').value.trim();
+  const assistanceNote = $('#assistance-note')?.value?.trim() || '';
   const reason = $('#reason').value.trim();
+  const evidenceMissing = $('#evidence-missing').value.trim();
+  const elapsed = Math.round((submittedAt - state.startedAt) / 1000);
+  const flagSnapshot = chosenKey && state.flag ? { ...state.flag } : null;
+  const frozen = {
+    choice,
+    chosenKey,
+    elapsed,
+    flag: flagSnapshot,
+    priorExposure,
+    sufficiency,
+    assistanceNote,
+    reason,
+    evidenceMissing,
+    submissionId: `${state.reviewerId}-${submittedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  };
   let answer;
   try {
     answer = await loadAnswer();
@@ -443,32 +462,33 @@ async function submitReview(ev) {
     return fail(String(err.message || err));
   }
   const key = answer.wells[well.key];
-  const chosenAnswer = chosenKey ? key[chosenKey] : null;
-  const elapsed = Math.round((Date.now() - state.startedAt) / 1000);
+  const chosenAnswer = frozen.chosenKey ? key[frozen.chosenKey] : null;
   const record = {
+    submission_id: frozen.submissionId,
     reviewer_id: state.reviewerId,
     role: $('#role').value,
     order: `A=${state.mapping.A},B=${state.mapping.B}`,
     well: well.key,
     condition: 'hosted-inkwell',
-    elapsed_seconds: elapsed,
-    completed: elapsed <= 300,
-    choice,
+    elapsed_seconds: frozen.elapsed,
+    completed: frozen.elapsed <= 300,
+    choice: frozen.choice,
     missing_count: chosenAnswer ? chosenAnswer.missing : null,
     missing_count_derived: true,
-    depth_ft: state.flag ? state.flag.depth_ft : null,
-    reference_gapi: state.flag ? state.flag.reference_gapi : null,
-    candidate_gapi: state.flag ? state.flag.candidate_gapi : null,
+    depth_ft: frozen.flag ? frozen.flag.depth_ft : null,
+    reference_gapi: frozen.flag ? frozen.flag.reference_gapi : null,
+    candidate_gapi: frozen.flag ? frozen.flag.candidate_gapi : null,
     assistance:
       $('#assistance').value === 'yes'
-        ? `yes${assistanceNote ? `: ${assistanceNote}` : ''}`
+        ? `yes${frozen.assistanceNote ? `: ${frozen.assistanceNote}` : ''}`
         : 'none',
-    reason,
+    reason: frozen.reason,
     record_type: 'hosted-walkthrough',
-    prior_exposure: $('#prior-exposure').value,
-    evidence_sufficiency: $('#evidence-sufficiency').value,
-    evidence_missing: $('#evidence-missing').value.trim(),
+    prior_exposure: frozen.priorExposure,
+    evidence_sufficiency: frozen.sufficiency,
+    evidence_missing: frozen.evidenceMissing,
   };
+  state.flagStatus = frozen.flag ? frozen.flag.status : 'abstained';
   state.record = record;
   state.csv = buildCsv(record);
   clearInterval(state.timerId);
@@ -476,12 +496,12 @@ async function submitReview(ev) {
   const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
   const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
   const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
-  const flagOk = state.flag
-    ? state.flag.status === 'missing' || state.flag.status === 'outside tolerance'
+  const flagOk = frozen.flag
+    ? frozen.flag.status === 'missing' || frozen.flag.status === 'outside tolerance'
     : null;
-  const flagText = state.flag
-    ? `${state.flag.depth_ft.toFixed(2)} ft · reference ${fmt(state.flag.reference_gapi)} GAPI · ` +
-      `candidate ${fmt(state.flag.candidate_gapi)} GAPI · ${state.flag.status}`
+  const flagText = frozen.flag
+    ? `${frozen.flag.depth_ft.toFixed(2)} ft · reference ${fmt(frozen.flag.reference_gapi)} GAPI · ` +
+      `candidate ${fmt(frozen.flag.candidate_gapi)} GAPI · ${frozen.flag.status}`
     : 'Not applicable — abstained without flagging a reading.';
 
   $('#workspace').hidden = true;
@@ -546,27 +566,58 @@ async function submitReview(ev) {
   window.scrollTo(0, 0);
 }
 
-function openSendDialog() {
-  if (!state.record) return;
+function buildPayload(quotePermission) {
   const record = state.record;
+  return {
+    submission_id: record.submission_id,
+    reviewer_id: record.reviewer_id,
+    role: record.role,
+    well: record.well,
+    assignment: record.order,
+    condition: record.condition,
+    record_type: record.record_type,
+    prior_exposure: record.prior_exposure,
+    choice: record.choice,
+    completed: record.completed,
+    missing_count: record.missing_count,
+    missing_count_derived: true,
+    flagged_depth_ft: record.depth_ft,
+    flagged_reference_gapi: record.reference_gapi,
+    flagged_candidate_gapi: record.candidate_gapi,
+    flagged_status: state.flagStatus,
+    evidence_sufficiency: record.evidence_sufficiency,
+    evidence_missing: record.evidence_missing,
+    assistance: record.assistance,
+    explanation: record.reason,
+    quote_permission: Boolean(quotePermission),
+    elapsed_seconds: record.elapsed_seconds,
+  };
+}
+
+function renderSendPreview() {
+  const payload = buildPayload($('#quote-permission').checked);
   const preview = $('#send-preview');
   preview.replaceChildren();
   const table = document.createElement('table');
   table.className = 'result-table';
   const rows = [
-    ['Role', record.role],
-    ['Example', `API ${record.well}`],
-    ['Assignment', record.order],
-    ['Decision', record.choice === 'uncertain' ? 'Uncertain' : `File ${record.choice}`],
-    ['Flagged reading', record.depth_ft === null ? 'Abstained (no reading flagged)' : `${record.depth_ft} ft · ref ${fmt(record.reference_gapi)} · cand ${fmt(record.candidate_gapi)} (${state.flag.status})`],
-    ['Missing count (derived, not asked)', record.missing_count === null ? 'n/a' : record.missing_count],
-    ['Evidence sufficiency', record.evidence_sufficiency],
-    ['Evidence or context missing', record.evidence_missing || '(none)'],
-    ['Prior exposure', record.prior_exposure],
-    ['Record type', record.record_type],
-    ['Explanation', record.reason || '(none)'],
-    ['Elapsed', `${record.elapsed_seconds} s`],
-    ['Assistance', record.assistance],
+    ['Submission ID', payload.submission_id],
+    ['Anonymous reviewer ID', payload.reviewer_id],
+    ['Role', payload.role],
+    ['Example', `API ${payload.well}`],
+    ['Assignment', payload.assignment],
+    ['Condition', payload.condition],
+    ['Record type', payload.record_type],
+    ['Decision', payload.choice === 'uncertain' ? 'Uncertain' : `File ${payload.choice}`],
+    ['Flagged reading', payload.flagged_depth_ft === null ? 'Abstained (no reading flagged)' : `${payload.flagged_depth_ft} ft · ref ${fmt(payload.flagged_reference_gapi)} · cand ${fmt(payload.flagged_candidate_gapi)} (${payload.flagged_status})`],
+    ['Missing count (derived, not asked)', payload.missing_count === null ? 'n/a' : payload.missing_count],
+    ['Evidence sufficiency', payload.evidence_sufficiency],
+    ['Evidence or context missing', payload.evidence_missing || '(none)'],
+    ['Prior exposure', payload.prior_exposure],
+    ['Explanation', payload.explanation || '(none)'],
+    ['Elapsed / completed', `${payload.elapsed_seconds} s · ${payload.completed ? 'within 5 min' : 'over 5 min'}`],
+    ['Assistance', payload.assistance],
+    ['Quote permission', payload.quote_permission ? 'yes' : 'no'],
   ];
   for (const [label, value] of rows) {
     const tr = document.createElement('tr');
@@ -578,7 +629,12 @@ function openSendDialog() {
     table.appendChild(tr);
   }
   preview.appendChild(table);
+}
+
+function openSendDialog() {
+  if (!state.record) return;
   $('#quote-permission').checked = false;
+  renderSendPreview();
   $('#send-status').textContent = '';
   $('#confirm-send').disabled = false;
   $('#send-dialog').showModal();
@@ -587,30 +643,7 @@ function openSendDialog() {
 async function confirmSend() {
   if (!state.record) return;
   const status = $('#send-status');
-  const record = state.record;
-  const payload = {
-    reviewer_id: record.reviewer_id,
-    role: record.role,
-    well: record.well,
-    assignment: record.order,
-    condition: record.condition,
-    choice: record.choice,
-    completed: record.completed,
-    missing_count: record.missing_count,
-    missing_count_derived: true,
-    flagged_depth_ft: record.depth_ft,
-    flagged_reference_gapi: record.reference_gapi,
-    flagged_candidate_gapi: record.candidate_gapi,
-    flagged_status: state.flag ? state.flag.status : 'abstained',
-    assistance: record.assistance,
-    explanation: record.reason,
-    quote_permission: $('#quote-permission').checked,
-    elapsed_seconds: record.elapsed_seconds,
-    record_type: record.record_type,
-    prior_exposure: record.prior_exposure,
-    evidence_sufficiency: record.evidence_sufficiency,
-    evidence_missing: record.evidence_missing,
-  };
+  const payload = buildPayload($('#quote-permission').checked);
   status.textContent = 'Sending…';
   $('#confirm-send').disabled = true;
   try {
@@ -651,6 +684,7 @@ function wire() {
   $('#open-send').addEventListener('click', openSendDialog);
   $('#cancel-send').addEventListener('click', () => $('#send-dialog').close());
   $('#confirm-send').addEventListener('click', confirmSend);
+  $('#quote-permission').addEventListener('change', renderSendPreview);
   $('#response-form').addEventListener('change', ev => {
     if (ev.target.name !== 'choice') return;
     resetFlag();

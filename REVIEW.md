@@ -19,29 +19,37 @@ A self-directed version runs at <https://inkwell.persidian.com/review/>:
   the flag so evidence cannot be attributed to the wrong file. Selecting
   **Uncertain** is a supported abstention: the reviewer can finish without
   flagging a fabricated measurement.
-- The form also asks whether the evidence would be sufficient to request a
-  correction from a digitization supplier (and what is missing), and the intro
-  records prior exposure to an Inkwell challenge or demonstration.
+- Both the prior-exposure question (asked after the example is assigned) and
+  the evidence-sufficiency question have an explicit unanswered default and
+  require a response; an API submission that omits them stores `null`, never a
+  favorable default. The evidence-sufficiency question asks whether the
+  evidence would be sufficient to request a correction from a supplier, with a
+  free-text field for missing context.
 - The result view scores the choice and flagged discrepancy, shows the actual
   missing count for the chosen file, and offers CSV download/copy. The missing
   count is marked as **derived** from the reference, not a reviewer-supplied
-  answer. Hosted records use `record_type=hosted-walkthrough`; `completed` is
-  true only when elapsed time is within the five-minute protocol limit.
-- **Optional anonymous feedback:** a preview dialog lets the reviewer confirm
-  what will be sent and grant explicit quotation permission. No name or email
-  is collected. Responses post to `/api/review-feedback` and are stored in
-  Cloudflare D1 (`deploy/worker.js`, `deploy/schema.sql`) only if the reviewer
-  presses send. Without sending, the response stays in the browser.
-- **Safeguards:** responses are retained for up to 180 days (daily scheduled
-  deletion), rate-limited (3 per reviewer ID per 10 minutes and 60 globally per
-  minute), and duplicate submissions are idempotent by content hash.
+  answer. Decision time is captured at submission before asynchronous work.
+  Hosted records use `record_type=hosted-walkthrough`; `completed` is true only
+  when elapsed time is within the five-minute protocol limit.
+- **Optional anonymous feedback:** a preview dialog is generated from the exact
+  final submission object (including submission ID, reviewer ID, condition,
+  completion flag, derived-field marker and quotation permission) before
+  sending. No name or email is collected. Responses post to
+  `/api/review-feedback` and are stored in Cloudflare D1 (`deploy/worker.js`,
+  `deploy/schema.sql`) only if the reviewer presses send. Without sending, the
+  response stays in the browser.
+- **Safeguards:** submissions are idempotent by per-submission `submission_id`
+  (a new submission ID with changed consent or feedback is stored explicitly as
+  a new row), responses are retained for up to 180 days (daily scheduled
+  deletion), and rate limits apply (3 per reviewer ID per 10 minutes and 60
+  globally per minute).
 
 Hosted responses are self-directed walkthroughs and do not replace the
 matched-task, condition-controlled protocol below. The hosted CSV keeps the
 core protocol fields and adds hosted-only fields:
 
 ```csv
-reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
+submission_id,reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
 ```
 
 ## Give the reviewer this task

@@ -22,11 +22,11 @@ CREATE TABLE IF NOT EXISTS review_responses (
   assistance TEXT,
   explanation TEXT,
   quote_permission INTEGER NOT NULL DEFAULT 0,
-  dedupe_key TEXT
+  submission_id TEXT NOT NULL
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_review_responses_dedupe
-  ON review_responses(dedupe_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_review_responses_submission
+  ON review_responses(submission_id);
 
 CREATE INDEX IF NOT EXISTS idx_review_responses_created
   ON review_responses(created_at);

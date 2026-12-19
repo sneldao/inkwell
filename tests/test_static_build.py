@@ -30,6 +30,9 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     root = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-challenge="trace"' in root
     assert "Which trace would you trust?" in root
+    assert "trace-compare" in root
+    assert "field-report" in root
+    assert "gap-overview" in root
     for mode in ("trace", "coverage", "gap"):
         page = (out / "challenge" / mode / "index.html").read_text(encoding="utf-8")
         assert f'data-challenge="{mode}"' in page
@@ -44,8 +47,14 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
 
     audit = (out / "audit" / "index.html").read_text(encoding="utf-8")
     assert "static-demo.js" in audit
+    assert "receipt.js" in audit
     assert "demo-banner" in audit
     assert "Hosted Audit Lab" in audit
+    assert (out / "static" / "receipt.js").is_file()
+    review_html = (out / "review" / "index.html").read_text(encoding="utf-8")
+    assert review_html.count("Select an answer…") >= 2
+    assert "prior-exposure" in review_html
+    assert "Before this session" in review_html
 
     for task_id in (
         "wvges-4700101200-gr",
@@ -86,6 +95,14 @@ def test_challenge_data_matches_public_evidence(tmp_path: Path) -> None:
     assert trace["mirror"]["selection"] == "B"
     assert trace["mirror"]["reference_marker"] == "A"
     assert trace["original"]["receipt"]["served_model"]
+    assert "latency_ms" in trace["original"]["receipt"]
+    assert "latency_ms" in trace["mirror"]["receipt"]
+    assert trace["prompt"]
+    assert len(trace["pairs"]) == 4
+    for pair in trace["pairs"]:
+        assert pair["original"]["image"].startswith("/challenge/img/")
+        assert (out / pair["original"]["image"].lstrip("/")).is_file()
+        assert (out / pair["mirror"]["image"].lstrip("/")).is_file()
 
     coverage = data["coverage"]
     assert coverage["requested"] == 2001
