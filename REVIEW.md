@@ -1,6 +1,7 @@
 # Reviewer study: can someone act on the report?
 
-**Protocol only. No participant results have been collected.** This checks
+**Protocol only. No participant results have been collected; practitioner
+recruitment through open geoscience communities is in progress.** This checks
 whether a reviewer can reach a defensible decision, not whether they like
 the UI. Do not show participants the README, answer key or demo beforehand.
 
