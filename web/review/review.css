@@ -156,3 +156,142 @@ fieldset label { margin-right: 1rem; }
 .checkbox-field input { width: auto; margin: 0; }
 
 .review-nav { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+/* ---------- reviewer UX pass ---------- */
+.review-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 1rem;
+}
+.review-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: #fffdf6;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+.review-steps li b {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+.review-steps li.active { border-color: var(--teal-accent); color: var(--ink); }
+.review-steps li.active b { background: var(--teal-accent); color: #fff; }
+.review-steps li.done { border-color: var(--teal-accent); color: var(--teal-accent); }
+.review-steps li.done b { background: var(--teal-accent); color: #fff; }
+.review-steps li.done b::after { content: '✓'; font-size: 0.7rem; }
+.review-steps li.done b { font-size: 0; }
+.workspace-steps { margin-top: 0; }
+
+.compare-callout { border-left: 4px solid var(--amber); }
+.compare-callout .primary { width: 100%; }
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.76rem;
+}
+.readout-depth { font-weight: 700; color: var(--ink); }
+.readout-ref { color: var(--ink-soft); }
+.readout-chip {
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: #fffdf6;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.readout-chip.missing { border-color: #c9a8a0; color: var(--danger); }
+.readout-chip.outside-tolerance { border-color: #d9b36a; color: #7a5512; }
+.readout-chip.within-tolerance { border-color: #9ccbc4; color: var(--teal-accent); }
+.readout-chip.selected { box-shadow: 0 0 0 2px rgb(18 117 110 / 0.25); font-weight: 700; }
+.viewer-legend { margin: 0.45rem 0 0; font-size: 0.76rem; }
+.depth-end { color: var(--ink-soft); font-size: 0.72rem; }
+
+.flag-card {
+  margin-top: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--amber);
+  background: #fffdf6;
+  border-radius: var(--radius);
+}
+.flag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
+.flag-actions .muted { font-size: 0.78rem; margin: 0; }
+#flag-hint { margin: 0.4rem 0 0; font-size: 0.82rem; }
+
+.form-section-title {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 1rem 0 0.25rem;
+}
+.optional-context {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.65rem;
+  margin: 0.8rem 0;
+  background: #fffdf6;
+}
+.optional-context summary { cursor: pointer; font-size: 0.86rem; font-weight: 600; }
+.downloads-details { margin: 0.5rem 0; font-size: 0.86rem; }
+.downloads-details summary { cursor: pointer; font-weight: 600; }
+.mobile-bar { display: none; }
+
+@media (max-width: 900px) {
+  .mobile-bar {
+    display: flex;
+    gap: 0.5rem;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin: 1rem -1.5rem 0;
+    padding: 0.65rem 1.5rem;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+    box-shadow: 0 -4px 12px rgb(30 27 20 / 0.08);
+  }
+  .mobile-bar button { flex: 1; min-height: 44px; }
+  .choice-row button,
+  fieldset label,
+  .field input,
+  .field select,
+  .field textarea,
+  .primary,
+  .secondary,
+  .link-btn {
+    min-height: 44px;
+  }
+  fieldset label { display: flex; align-items: center; gap: 0.4rem; }
+  .review-steps { gap: 0.35rem; }
+  .review-steps li { font-size: 0.76rem; padding: 0.3rem 0.45rem; }
+  .workspace { padding-bottom: 0.5rem; }
+}
+
+.review-grid > * { min-width: 0; }
+.viewer, .side { min-width: 0; }
+.readout { min-width: 0; overflow-wrap: anywhere; }
+.readout-chip { white-space: normal; }
+.plot, .plot svg { max-width: 100%; }
+.depth-controls { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .depth-controls input[type="range"] { flex: 1 1 100%; order: 2; }
+  .depth-controls label, .depth-controls .depth-end { order: 1; }
+  .depth-controls #prev-depth, .depth-controls #next-depth { order: 3; flex: 1; }
+}

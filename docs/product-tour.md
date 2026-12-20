@@ -29,8 +29,10 @@ Open <https://inkwell.persidian.com/review/>. The hosted study implements the [r
 
 - Randomized well and A/B assignment, with neutral candidate downloads.
 - Scan viewer with A/B/reference overlays, depth slider and engineering-unit readout.
+- A guided three-step workspace (choose a file, flag one reading, two quick questions) with selected-file highlighting, a pinned flagged-reading card with Clear/Change, and a prominent comparison-table callout.
 - One-click discrepancy flagging; changing the file decision clears the flag so evidence cannot be attributed to the wrong file.
-- An honest abstention path, required evidence-sufficiency and prior-exposure questions, and a comparison summary.
+- An honest abstention path, required evidence-sufficiency and prior-exposure questions, a comparison summary, and optional context collapsed by default.
+- Mobile sticky Flag/Finish actions and larger tap targets.
 - Optional anonymous feedback previewed from the exact payload before sending. No name or email is collected; quotation permission is explicit; submissions are idempotent, rate-limited and retained in Cloudflare D1 for up to 180 days.
 
 No answer or headline is shown before the review begins.

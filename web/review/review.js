@@ -154,15 +154,29 @@ function renderPlot() {
       preserveAspectRatio: 'none',
     }));
   }
+  const choice = selectedChoice();
+  const selectedKey = choice === 'A' ? state.mapping.A : choice === 'B' ? state.mapping.B : null;
   const group = svgEl('g', { 'clip-path': 'url(#track-clip)' });
   const layers = [];
-  if (state.show.ref) layers.push([w.samples.reference, COLORS.ref, '7 4', 2]);
-  if (state.show.a) layers.push([w.samples[state.mapping.A], COLORS.a, null, 2.2]);
-  if (state.show.b) layers.push([w.samples[state.mapping.B], COLORS.b, null, 2.2]);
-  for (const [values, stroke, dash, width] of layers) {
+  if (state.show.ref) layers.push([w.samples.reference, COLORS.ref, '7 4', 2, 0.9]);
+  for (const [label, key, color] of [
+    ['A', state.mapping.A, COLORS.a],
+    ['B', state.mapping.B, COLORS.b],
+  ]) {
+    if (!state.show[label.toLowerCase()]) continue;
+    const active = selectedKey === key;
+    layers.push([
+      w.samples[key],
+      color,
+      null,
+      selectedKey ? (active ? 2.9 : 1.5) : 2.2,
+      selectedKey ? (active ? 1 : 0.3) : 0.95,
+    ]);
+  }
+  for (const [values, stroke, dash, width, opacity] of layers) {
     const attrs = {
       d: curvePath(values), fill: 'none', stroke, 'stroke-width': width,
-      opacity: 0.95,
+      opacity,
     };
     if (dash) attrs['stroke-dasharray'] = dash;
     group.appendChild(svgEl('path', attrs));
@@ -176,6 +190,12 @@ function renderPlot() {
         x1: 0, y1: fy, x2: scan.width, y2: fy,
         stroke: '#b97f1f', 'stroke-width': 2, 'stroke-dasharray': '5 3',
       }));
+      const label = svgEl('text', {
+        x: 6, y: fy - 5, fill: '#b97f1f',
+        'font-size': 11, 'font-family': 'Menlo, Consolas, monospace', 'font-weight': '700',
+      });
+      label.textContent = 'FLAGGED';
+      svg.appendChild(label);
     }
   }
   const z = w.samples.depths[state.cursor];
@@ -186,14 +206,26 @@ function renderPlot() {
   }));
   const marks = [];
   const ref = w.samples.reference[state.cursor];
-  if (state.show.ref) marks.push([ref, COLORS.ref]);
-  if (state.show.a) marks.push([w.samples[state.mapping.A][state.cursor], COLORS.a]);
-  if (state.show.b) marks.push([w.samples[state.mapping.B][state.cursor], COLORS.b]);
-  for (const [val, color] of marks) {
+  if (state.show.ref) marks.push([ref, COLORS.ref, 3.2, 0.9]);
+  for (const [label, key, color] of [
+    ['A', state.mapping.A, COLORS.a],
+    ['B', state.mapping.B, COLORS.b],
+  ]) {
+    if (!state.show[label.toLowerCase()]) continue;
+    const active = selectedKey === key;
+    marks.push([
+      w.samples[key][state.cursor],
+      color,
+      selectedKey ? (active ? 4.4 : 2.3) : 3.2,
+      selectedKey ? (active ? 1 : 0.35) : 1,
+    ]);
+  }
+  for (const [val, color, radius, opacity] of marks) {
     if (val === null) continue;
     const [x] = point(z, val, track, scan);
     svg.appendChild(svgEl('circle', {
-      cx: x, cy: y, r: 3.2, fill: 'none', stroke: color, 'stroke-width': 1.6,
+      cx: x, cy: y, r: radius, fill: 'none', stroke: color,
+      'stroke-width': 1.8, opacity,
     }));
   }
   $('#plot').replaceChildren(svg);
@@ -210,10 +242,26 @@ function renderReadout() {
   const tol = state.data.tolerance_gapi;
   const sa = status(a, ref, tol);
   const sb = status(b, ref, tol);
-  const part = (label, value, s) =>
-    `${label} ${fmt(value)} (${s.label}${s.delta === null ? '' : `, |Δ| ${s.delta.toFixed(2)}`})`;
-  $('#readout').textContent =
-    `${z.toFixed(2)} ft · ref ${fmt(ref)} · ${part('A', a, sa)} · ${part('B', b, sb)}`;
+  const choice = selectedChoice();
+  const box = $('#readout');
+  box.replaceChildren();
+  const depth = document.createElement('span');
+  depth.className = 'readout-depth';
+  depth.textContent = `${z.toFixed(2)} ft`;
+  const refSpan = document.createElement('span');
+  refSpan.className = 'readout-ref';
+  refSpan.textContent = `ref ${fmt(ref)} GAPI`;
+  const chip = (label, value, s, selected) => {
+    const span = document.createElement('span');
+    span.className =
+      `readout-chip ${s.label.replaceAll(' ', '-')}${selected ? ' selected' : ''}`;
+    span.textContent =
+      value === null
+        ? `${label} · missing`
+        : `${label} · ${Number(value).toFixed(2)} GAPI · ${s.label} (Δ ${s.delta.toFixed(2)})`;
+    return span;
+  };
+  box.append(depth, refSpan, chip('A', a, sa, choice === 'A'), chip('B', b, sb, choice === 'B'));
   $('#depth-slider').value = String(i);
 }
 
@@ -256,11 +304,91 @@ function pickAssignment() {
   };
 }
 
+function selectedChoice() {
+  return $('#response-form').querySelector('input[name="choice"]:checked')?.value || null;
+}
+
+function flagMatchesChoice() {
+  const choice = selectedChoice();
+  if (choice === 'uncertain') return true;
+  if (choice !== 'A' && choice !== 'B') return false;
+  return Boolean(state.flag && state.flag.key === state.mapping[choice]);
+}
+
+function updateWorkspaceSteps() {
+  const choice = selectedChoice();
+  const chooseDone = Boolean(choice);
+  const flagDone = choice === 'uncertain' || (chooseDone && flagMatchesChoice());
+  const prior = $('#prior-exposure').value;
+  const suff = $('#evidence-sufficiency').value;
+  const finishDone = chooseDone && flagDone && Boolean(prior) && Boolean(suff);
+  const done = { choose: chooseDone, flag: flagDone, finish: finishDone };
+  document.querySelectorAll('.workspace-steps li').forEach(item => {
+    const isDone = Boolean(done[item.dataset.step]);
+    item.classList.toggle('done', isDone);
+    item.classList.toggle('active', !isDone && (
+      (item.dataset.step === 'choose' && !chooseDone) ||
+      (item.dataset.step === 'flag' && chooseDone && !flagDone) ||
+      (item.dataset.step === 'finish' && chooseDone && flagDone)
+    ));
+  });
+}
+
+function updateFormState() {
+  const choice = selectedChoice();
+  const prior = $('#prior-exposure').value;
+  const suff = $('#evidence-sufficiency').value;
+  const missing = [];
+  if (!choice) missing.push('choose a file');
+  if (choice && choice !== 'uncertain' && !flagMatchesChoice()) {
+    missing.push('flag a reading in the chosen file');
+  }
+  if (!prior) missing.push('answer prior exposure');
+  if (!suff) missing.push('answer evidence sufficiency');
+  const ready = missing.length === 0;
+  for (const id of ['#finish-review', '#mobile-finish']) {
+    const button = $(id);
+    if (button) button.disabled = !ready;
+  }
+  const hint = $('#finish-hint');
+  if (hint) {
+    hint.textContent = ready ? 'Ready to finish.' : `To finish: ${missing.join('; ')}.`;
+  }
+  const canFlag = choice === 'A' || choice === 'B';
+  const flagButton = $('#flag-reading');
+  if (flagButton) flagButton.disabled = !canFlag;
+  const mobileFlag = $('#mobile-flag');
+  if (mobileFlag) {
+    mobileFlag.disabled = !canFlag;
+    mobileFlag.textContent = state.flag && canFlag ? 'Update flag' : 'Flag reading';
+  }
+  const flagHint = $('#flag-hint');
+  if (flagHint) {
+    if (!choice) {
+      flagHint.textContent = 'Choose File A or File B first, then flag a reading in that file.';
+    } else if (choice === 'uncertain') {
+      flagHint.textContent = 'Uncertain selected — you can finish without flagging a reading.';
+    } else if (state.flag && state.flag.key === state.mapping[choice]) {
+      flagHint.textContent = `Flagged in File ${choice}. Move to another depth and flag again to update, or clear the flag.`;
+    } else {
+      flagHint.textContent = `Move to a depth on the scan, then flag this reading in File ${choice}.`;
+    }
+  }
+  updateWorkspaceSteps();
+}
+
 function resetFlag() {
   state.flag = null;
   const summary = $('#flag-summary');
-  summary.textContent = 'No reading flagged yet.';
-  summary.classList.remove('flagged');
+  if (summary) {
+    summary.textContent = 'No reading flagged yet.';
+    summary.classList.remove('flagged');
+  }
+  const card = $('#flag-card');
+  if (card) card.hidden = true;
+  const flagError = $('#flag-error');
+  if (flagError) flagError.hidden = true;
+  if (state.well) updateFormState();
 }
 
 function beginReview() {
@@ -296,6 +424,9 @@ function beginReview() {
     'Candidate files are neutral copies of the two public digitizations; labels A and B are assigned randomly for this session. ' +
     `Requested depths: ${well.samples.depths.length.toLocaleString('en-US')} (${well.depth_start_ft}–${well.depth_stop_ft} ft at ${well.depth_step} ft spacing).`;
   $('#response-form').reset();
+  $('#result-feedback').value = '';
+  $('#depth-min').textContent = `${well.depth_start_ft} ft`;
+  $('#depth-max').textContent = `${well.depth_stop_ft} ft`;
   $('#form-error').hidden = true;
   $('#analysis').hidden = true;
   $('#analysis').replaceChildren();
@@ -306,6 +437,7 @@ function beginReview() {
   resetFlag();
   state.cursor = Math.floor(well.samples.depths.length / 2);
   $('#depth-slider').max = String(well.samples.depths.length - 1);
+  updateFormState();
   startTimer();
   renderPlot();
   window.scrollTo(0, 0);
@@ -394,15 +526,15 @@ function buildCsv(record) {
 }
 
 function flagReading() {
-  const errorBox = $('#form-error');
-  const choice = $('#response-form').querySelector('input[name="choice"]:checked')?.value;
+  const flagError = $('#flag-error');
+  const choice = selectedChoice();
   if (!choice || choice === 'uncertain') {
-    errorBox.textContent =
+    flagError.textContent =
       'Select File A or File B to flag a reading, or leave Uncertain to abstain.';
-    errorBox.hidden = false;
+    flagError.hidden = false;
     return;
   }
-  errorBox.hidden = true;
+  flagError.hidden = true;
   const well = state.well;
   const key = state.mapping[choice];
   const i = state.cursor;
@@ -418,10 +550,22 @@ function flagReading() {
     status: s.label,
   };
   const summary = $('#flag-summary');
-  summary.textContent =
-    `Flagged: ${depth.toFixed(2)} ft · reference ${fmt(ref)} GAPI · ` +
-    `candidate ${fmt(cand)} GAPI · ${s.label}`;
+  if (cand === null) {
+    summary.textContent =
+      `${depth.toFixed(2)} ft · reference ${fmt(ref)} GAPI · candidate missing · missing reading`;
+  } else {
+    const delta = s.delta === null ? '' : ` · Δ ${s.delta.toFixed(2)} GAPI`;
+    summary.textContent =
+      `${depth.toFixed(2)} ft · reference ${fmt(ref)} GAPI · candidate ${fmt(cand)} GAPI${delta} · ${s.label}`;
+  }
   summary.classList.add('flagged');
+  $('#flag-card').hidden = false;
+  updateFormState();
+  renderPlot();
+}
+
+function clearFlag() {
+  resetFlag();
   renderPlot();
 }
 
@@ -438,6 +582,9 @@ async function submitReview(ev) {
     if (submitButton) submitButton.disabled = false;
     errorBox.textContent = message;
     errorBox.hidden = false;
+    errorBox.focus({ preventScroll: true });
+    errorBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    updateFormState();
   };
   if (!choice) return fail('Choose File A, File B or uncertain.');
   const well = state.well;
@@ -509,20 +656,40 @@ async function submitReview(ev) {
     evidence_missing: frozen.evidenceMissing,
   };
   state.flagStatus = frozen.flag ? frozen.flag.status : 'abstained';
+  record.baseReason = frozen.reason;
   state.record = record;
   state.csv = buildCsv(record);
   clearInterval(state.timerId);
   const betterKey = key.better;
   const betterLabel = state.mapping.A === betterKey ? 'A' : 'B';
-  const otherKey = betterKey === 'candidate_1' ? 'candidate_2' : 'candidate_1';
+  const entries = { A: key[state.mapping.A], B: key[state.mapping.B] };
   const choiceCorrect = choice === 'uncertain' ? null : chosenKey === betterKey;
   const flagOk = frozen.flag
     ? frozen.flag.status === 'missing' || frozen.flag.status === 'outside tolerance'
     : null;
-  const flagText = frozen.flag
-    ? `${frozen.flag.depth_ft.toFixed(2)} ft · reference ${fmt(frozen.flag.reference_gapi)} GAPI · ` +
-      `candidate ${fmt(frozen.flag.candidate_gapi)} GAPI · ${frozen.flag.status}`
-    : 'Not applicable — abstained without flagging a reading.';
+  const flagAssessment = (() => {
+    if (!frozen.flag) return 'Abstained — no reading flagged.';
+    const base =
+      `${frozen.flag.depth_ft.toFixed(2)} ft · reference ${fmt(frozen.flag.reference_gapi)} GAPI · ` +
+      `candidate ${frozen.flag.candidate_gapi === null ? 'missing' : `${fmt(frozen.flag.candidate_gapi)} GAPI`}`;
+    if (frozen.flag.status === 'missing') {
+      return `${base} · example is a missing reading in the chosen file`;
+    }
+    const delta = Math.abs(frozen.flag.candidate_gapi - frozen.flag.reference_gapi);
+    if (frozen.flag.status === 'outside tolerance') {
+      return `${base} · outside tolerance (Δ ${delta.toFixed(2)} GAPI)`;
+    }
+    return `${base} · within tolerance (Δ ${delta.toFixed(2)} GAPI); not a discrepancy to return`;
+  })();
+  const referenceOutcome =
+    `File A: ${entries.A.delivered.toLocaleString('en-US')} within tolerance, ${entries.A.missing} missing · ` +
+    `File B: ${entries.B.delivered.toLocaleString('en-US')} within tolerance, ${entries.B.missing} missing`;
+  const choiceComparison =
+    choice === 'uncertain'
+      ? 'Uncertain — no file chosen'
+      : choiceCorrect
+        ? `Matches the reference counts (File ${betterLabel})`
+        : `Differs from the reference counts (File ${betterLabel})`;
 
   $('#workspace').hidden = true;
   $('#result').hidden = false;
@@ -541,29 +708,26 @@ async function submitReview(ev) {
     tr.append(a, b);
     table.appendChild(tr);
   };
-  const mark = (ok, text) => (ok === null ? text : ok ? `✓ ${text}` : `✗ ${text}`);
   add('Anonymous reviewer ID', record.reviewer_id);
   add('Well', well.label);
   add('Assignment', record.order);
   add('Elapsed time', `${record.elapsed_seconds} s`);
   add('Your choice', choice === 'uncertain' ? 'Uncertain' : `File ${choice}`);
-  add(
-    'More readings within tolerance',
-    mark(choiceCorrect, `File ${betterLabel} (${key[betterKey].method})`)
-  );
-  add('Other file', `${key[otherKey].method}`);
+  add('File identities', `File A: ${entries.A.method} · File B: ${entries.B.method}`);
+  add('Reference outcome', referenceOutcome);
+  add('Your choice compared with the reference', choiceComparison);
   add(
     'Missing readings in chosen file (derived, not asked)',
     chosenAnswer ? `${chosenAnswer.missing}` : 'Not applicable'
   );
-  add('Flagged reading', mark(flagOk, flagText));
+  add('Flagged reading', flagAssessment);
   add('Evidence sufficiency', record.evidence_sufficiency);
   add('Prior exposure', record.prior_exposure);
   add('Assistance', record.assistance);
   summary.appendChild(table);
   $('#result-note').textContent =
-    'This response stays in your browser unless you choose to send anonymous feedback. ' +
-    'You can also download or copy the CSV. File identities are revealed above only after you finished.';
+    'Your response has not been sent yet. It stays in this browser until you confirm send; ' +
+    'you can also download or copy the CSV. File identities are revealed above only after you finish.';
   const sendButton = $('#open-send');
   sendButton.disabled = false;
   sendButton.textContent = 'Send anonymous feedback';
@@ -735,9 +899,26 @@ function wire() {
     if (state.sending) ev.preventDefault();
   });
   $('#response-form').addEventListener('change', ev => {
-    if (ev.target.name !== 'choice') return;
-    resetFlag();
-    renderPlot();
+    if (ev.target.name === 'choice') {
+      resetFlag();
+      $('#form-error').hidden = true;
+      renderPlot();
+      updateFormState();
+      return;
+    }
+    updateFormState();
+  });
+  $('#response-form').addEventListener('input', () => {
+    $('#form-error').hidden = true;
+    updateFormState();
+  });
+  $('#mobile-flag').addEventListener('click', flagReading);
+  $('#clear-flag').addEventListener('click', clearFlag);
+  $('#result-feedback').addEventListener('input', () => {
+    if (!state.record) return;
+    const feedback = $('#result-feedback').value.trim();
+    state.record.reason = [state.record.baseReason || '', feedback].filter(Boolean).join('\n\n');
+    state.csv = buildCsv(state.record);
   });
   $('#depth-slider').addEventListener('input', ev => setCursor(Number(ev.target.value)));
   $('#prev-depth').addEventListener('click', () => setCursor(state.cursor - 1));

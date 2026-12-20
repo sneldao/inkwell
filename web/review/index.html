@@ -36,15 +36,15 @@
         <p>Approximately 3–5 minutes. No registration or proprietary data required.</p>
         <div class="card">
           <h2>What you will do</h2>
-          <ol>
-            <li>You get one public scan window and two candidate digitizations, labeled A and B.</li>
-            <li>Use the scan, the reference LAS and the comparison tools provided.</li>
-            <li>
-              Answer: which file returns more readings within ±12.5 GAPI across all
-              requested depths, what is still missing in that file, and name one
-              specific depth and both values you would send back for investigation.
-            </li>
+          <ol class="review-steps">
+            <li><b>1</b><span>Choose a file</span></li>
+            <li><b>2</b><span>Flag one reading</span></li>
+            <li><b>3</b><span>Two quick questions</span></li>
           </ol>
+          <p class="muted">
+            This is a usability review, not a test of your well-log knowledge. There
+            are no trick questions, and you can stop at any time.
+          </p>
           <p class="muted">
             This is a research protocol, not a benchmark. No participant results have
             been collected yet. Your response stays in your browser unless you choose
@@ -77,6 +77,11 @@
           <h1 id="well-title">Reviewing a public well log</h1>
           <p class="timer mono" id="timer" aria-live="off">00:00</p>
         </div>
+        <ol class="review-steps workspace-steps" aria-label="Review progress">
+          <li data-step="choose"><b>1</b><span>Choose a file</span></li>
+          <li data-step="flag"><b>2</b><span>Flag one reading</span></li>
+          <li data-step="finish"><b>3</b><span>Two quick questions</span></li>
+        </ol>
         <div class="task-box">
           <p>
             <strong>Your task.</strong> Use ±12.5 GAPI as an example tolerance.
@@ -85,13 +90,17 @@
             both values you would send back for investigation, or identify a missing
             depth. Do not approve a batch automatically.
           </p>
-          <p class="downloads">
-            <a id="dl-a" class="link-btn" download>Download candidate A (LAS)</a>
-            <a id="dl-b" class="link-btn" download>Download candidate B (LAS)</a>
-            <a id="dl-ref" class="link-btn" download>Download reference LAS</a>
-            <a id="dl-scan" class="link-btn" download>Download scan TIFF</a>
-          </p>
           <p class="muted" id="file-note"></p>
+          <details class="downloads-details">
+            <summary>Optional files (candidate LAS, reference, scan)</summary>
+            <p class="downloads">
+              <a id="dl-a" class="link-btn" download>Download candidate A (LAS)</a>
+              <a id="dl-b" class="link-btn" download>Download candidate B (LAS)</a>
+              <a id="dl-ref" class="link-btn" download>Download reference LAS</a>
+              <a id="dl-scan" class="link-btn" download>Download scan TIFF</a>
+            </p>
+            <p class="muted">LAS is a plain-text well-log file. You only need these if you want to inspect the raw data.</p>
+          </details>
         </div>
 
         <div class="review-grid">
@@ -103,25 +112,31 @@
                 <label><input type="checkbox" id="show-b" checked /> <span class="swatch b"></span>Candidate B</label>
                 <label><input type="checkbox" id="show-ref" checked /> <span class="swatch ref"></span>reference</label>
               </div>
-              <p id="readout" class="readout mono">Move across the plot or use the depth slider.</p>
+              <div id="readout" class="readout mono">Move across the plot or use the depth slider.</div>
             </div>
             <div id="plot" class="plot" tabindex="0" role="img" aria-label="Public scan with candidate A and B overlays"></div>
+            <p class="muted viewer-legend">
+              Printed scale 0–250 GAPI · example tolerance ±12.5 GAPI · click or tap the scan to move depth, or use the slider/arrow keys. Choose File A or B to highlight that candidate.
+            </p>
             <div class="depth-controls">
               <label for="depth-slider" class="mono">Depth</label>
+              <span class="mono depth-end" id="depth-min">—</span>
               <input id="depth-slider" type="range" min="0" max="2000" step="1" value="1000" />
+              <span class="mono depth-end" id="depth-max">—</span>
               <button id="prev-depth" class="link-btn" type="button" aria-label="Previous depth">−0.25 ft</button>
               <button id="next-depth" class="link-btn" type="button" aria-label="Next depth">+0.25 ft</button>
             </div>
           </section>
 
           <aside class="side">
-            <section class="card" id="analysis-card">
-              <h2>Comparison tools</h2>
+            <section class="card compare-callout" id="analysis-card">
+              <h2>Compare both files</h2>
               <p class="muted">
-                Open a summary of all requested depths using the reference. The
-                summary shows both files without labeling which method produced them.
+                Open the comparison table to see within-tolerance and missing counts
+                for both files. Within tolerance means within ±12.5 GAPI of the
+                reference; missing readings count against delivery.
               </p>
-              <button id="analyze" class="secondary" type="button">Open comparison summary</button>
+              <button id="analyze" class="primary" type="button">Compare both files across all 2,001 requested depths</button>
               <div id="analysis" hidden></div>
             </section>
 
@@ -137,12 +152,21 @@
                 <p class="muted">
                   Move to a depth on the scan, then flag one reading you would send
                   back for investigation. The depth and both values are captured
-                  automatically. If you select Uncertain, you can finish without
-                  flagging a reading.
+                  automatically.
                 </p>
-                <button id="flag-reading" class="secondary" type="button">Flag this reading</button>
-                <p id="flag-summary" class="flag-summary mono" aria-live="polite">No reading flagged yet.</p>
+                <button id="flag-reading" class="secondary" type="button" disabled>Flag this reading</button>
+                <p id="flag-hint" class="muted">Choose File A or File B first, then flag a reading in that file.</p>
+                <p id="flag-error" class="error" role="alert" hidden></p>
+                <div id="flag-card" class="flag-card" hidden>
+                  <p id="flag-summary" class="flag-summary mono" aria-live="polite">No reading flagged yet.</p>
+                  <div class="flag-actions">
+                    <button id="clear-flag" class="link-btn" type="button">Clear flag</button>
+                    <span class="muted">Move to another depth and flag again to update.</span>
+                  </div>
+                </div>
               </div>
+
+              <h3 class="form-section-title">Two quick questions</h3>
               <label class="field" for="prior-exposure">
                 Before this session, had you seen this example (the assigned well and
                 window above) in an Inkwell challenge or demonstration?
@@ -164,41 +188,58 @@
                   <option value="not-applicable">Not applicable to my work</option>
                 </select>
               </label>
-              <label class="field" for="evidence-missing">
-                What evidence or context is missing? (optional)
-                <textarea id="evidence-missing" rows="2"></textarea>
-              </label>
-              <label class="field" for="assistance">
-                Did you need help understanding a term or control?
-                <select id="assistance">
-                  <option value="none">No</option>
-                  <option value="yes">Yes</option>
-                </select>
-              </label>
-              <label class="field" for="assistance-note">
-                If yes, what needed explaining? (optional)
-                <input id="assistance-note" type="text" />
-              </label>
-              <label class="field" for="reason">
-                Why did you choose that file, and what would you send back? (optional)
-                <textarea id="reason" rows="3"></textarea>
-              </label>
+
+              <details class="optional-context">
+                <summary>Add optional context (assistance, explanation, missing context)</summary>
+                <label class="field" for="evidence-missing">
+                  What evidence or context is missing? (optional)
+                  <textarea id="evidence-missing" rows="2"></textarea>
+                </label>
+                <label class="field" for="assistance">
+                  Did you need help understanding a term or control?
+                  <select id="assistance">
+                    <option value="none">No</option>
+                    <option value="yes">Yes</option>
+                  </select>
+                </label>
+                <label class="field" for="assistance-note">
+                  If yes, what needed explaining? (optional)
+                  <input id="assistance-note" type="text" />
+                </label>
+                <label class="field" for="reason">
+                  Why did you choose that file, and what would you send back? (optional)
+                  <textarea id="reason" rows="3"></textarea>
+                </label>
+              </details>
+
               <p class="muted">
                 Nothing is uploaded unless you choose to send anonymous feedback at
                 the end. You can always download your response instead. Feedback is
                 stored anonymously in Cloudflare D1 for up to 180 days; no name or
                 email is collected.
               </p>
-              <p id="form-error" class="error" role="alert" hidden></p>
-              <button class="primary" type="submit">Finish review</button>
+              <p id="finish-hint" class="muted" aria-live="polite"></p>
+              <p id="form-error" class="error" role="alert" tabindex="-1" hidden></p>
+              <button class="primary" type="submit" id="finish-review" disabled>Finish review</button>
             </form>
           </aside>
+        </div>
+
+        <div class="mobile-bar" aria-label="Review actions">
+          <button type="button" id="mobile-flag" class="secondary" disabled>Flag reading</button>
+          <button type="submit" form="response-form" id="mobile-finish" class="primary" disabled>Finish review</button>
         </div>
       </section>
 
       <section id="result" class="result" hidden>
         <h1>Thank you — your response is ready</h1>
         <div id="result-summary" class="card"></div>
+        <div class="card">
+          <label class="field" for="result-feedback">
+            Optional: what was confusing, or what would make this evidence more useful?
+            <textarea id="result-feedback" rows="3"></textarea>
+          </label>
+        </div>
         <div class="result-actions">
           <button id="open-send" class="primary" type="button">Send anonymous feedback</button>
           <button id="download-csv" class="secondary" type="button">Download response CSV</button>
