@@ -232,8 +232,45 @@
       </section>
 
       <section id="result" class="result" hidden>
-        <h1>Thank you — your response is ready</h1>
+        <h1>Your review is complete — here's what the evidence shows</h1>
         <div id="result-summary" class="card"></div>
+        <div class="card result-takeaway" id="result-takeaway">
+          <h2>What this example shows</h2>
+          <p id="takeaway-choice" class="message"></p>
+          <p id="takeaway-flag"></p>
+          <ul class="takeaway-list">
+            <li><strong>Coverage is not usability.</strong> Count readings within tolerance across all requested depths.</li>
+            <li><strong>Missing readings count.</strong> A good average cannot hide absent intervals.</li>
+            <li><strong>Inspect the scan at the disputed depth.</strong> A printed grid line can look like a curve.</li>
+          </ul>
+          <p class="muted">
+            What you just practised: reading a delivery metric against all requested
+            depths · separating missing data from wrong data · checking a disagreement
+            against the original scan · deciding what evidence to return to a supplier.
+          </p>
+          <div class="result-actions">
+            <a id="takeaway-audit" class="secondary" href="/audit/">Inspect this depth in the Audit Lab →</a>
+            <a class="secondary" href="/how/">How it works</a>
+            <a class="secondary" href="/challenge/coverage/">Try the tolerance sensitivity</a>
+          </div>
+          <div class="result-actions">
+            <button id="copy-supplier-request" class="secondary" type="button">Copy supplier request</button>
+            <button id="download-note" class="secondary" type="button">Download public evidence note</button>
+            <button id="copy-note" class="link-btn" type="button">Copy public evidence note</button>
+          </div>
+          <p id="note-status" class="muted" aria-live="polite"></p>
+        </div>
+        <div class="card">
+          <label class="field" for="coverage-judgment">
+            After this review, would you treat high coverage alone as sufficient evidence to accept a digitized file?
+            <select id="coverage-judgment">
+              <option value="">Select an answer… (optional)</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+              <option value="unsure">Unsure</option>
+            </select>
+          </label>
+        </div>
         <div class="card">
           <label class="field" for="result-feedback">
             Optional: what was confusing, or what would make this evidence more useful?
@@ -276,6 +313,7 @@
       browser unless you choose to send anonymous feedback at the end; the preview
       shows exactly what would be stored in Cloudflare D1 for up to 180 days.
     </footer>
+    <script src="/review/evidence-note.js"></script>
     <script src="/review/review.js"></script>
   </body>
 </html>

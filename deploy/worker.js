@@ -82,6 +82,10 @@ async function saveFeedback(request, env) {
   const submissionId = clean(body.submission_id, 128);
   if (!submissionId) return json({ detail: 'Missing submission_id' }, 400);
   const attemptId = clean(body.attempt_id, 128) || null;
+  const judgmentRaw = clean(body.coverage_judgment, 16);
+  const coverageJudgment = ['yes', 'no', 'unsure'].includes(judgmentRaw)
+    ? judgmentRaw
+    : null;
   const recordType = clean(body.record_type, 64) || 'hosted-walkthrough';
   const priorRaw = clean(body.prior_exposure, 32);
   const priorExposure = ['no', 'yes', 'unsure'].includes(priorRaw) ? priorRaw : null;
@@ -139,8 +143,8 @@ async function saveFeedback(request, env) {
       missing_count_derived, flagged_depth_ft, flagged_reference_gapi,
       flagged_candidate_gapi, flagged_status, evidence_sufficiency,
       evidence_missing, assistance, explanation, quote_permission, submission_id,
-      attempt_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      attempt_id, coverage_judgment
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       created,
@@ -165,7 +169,8 @@ async function saveFeedback(request, env) {
       explanation,
       body.quote_permission === true ? 1 : 0,
       submissionId,
-      attemptId
+      attemptId,
+      coverageJudgment
     )
     .run();
   return json({ ok: true, id: result.meta.last_row_id, created_at: created }, 201);

@@ -6,7 +6,7 @@ const CSV_COLUMNS = [
   'submission_id', 'attempt_id', 'reviewer_id', 'role', 'order', 'well', 'condition', 'elapsed_seconds',
   'completed', 'choice', 'missing_count', 'missing_count_derived', 'depth_ft',
   'reference_gapi', 'candidate_gapi', 'assistance', 'reason', 'record_type',
-  'prior_exposure', 'evidence_sufficiency', 'evidence_missing',
+  'prior_exposure', 'evidence_sufficiency', 'evidence_missing', 'coverage_judgment',
 ];
 
 const state = {
@@ -25,6 +25,7 @@ const state = {
   sending: false,
   attemptId: null,
   sendIds: new Map(),
+  publicExample: null,
   show: { scan: true, a: true, b: true, ref: true },
 };
 
@@ -425,6 +426,8 @@ function beginReview() {
     `Requested depths: ${well.samples.depths.length.toLocaleString('en-US')} (${well.depth_start_ft}–${well.depth_stop_ft} ft at ${well.depth_step} ft spacing).`;
   $('#response-form').reset();
   $('#result-feedback').value = '';
+  $('#coverage-judgment').value = '';
+  state.publicExample = null;
   $('#depth-min').textContent = `${well.depth_start_ft} ft`;
   $('#depth-max').textContent = `${well.depth_stop_ft} ft`;
   $('#form-error').hidden = true;
@@ -569,6 +572,122 @@ function clearFlag() {
   renderPlot();
 }
 
+
+function buildPublicExample() {
+  const well = state.well;
+  const key = state.answer.wells[well.key];
+  const entries = ['candidate_1', 'candidate_2'].map(candidateKey => {
+    const entry = key[candidateKey];
+    return {
+      method: entry.method,
+      delivered: entry.delivered,
+      missing: entry.missing,
+      outside: entry.outside,
+      returned: entry.delivered + entry.outside,
+    };
+  });
+  const focusKey = well.key === '4700100668' ? 'candidate_1' : 'candidate_2';
+  const values = well.samples[focusKey];
+  const reference = well.samples.reference;
+  const depths = well.samples.depths;
+  let bestIndex = -1;
+  let bestError = -1;
+  for (let i = 0; i < depths.length; i++) {
+    if (values[i] === null || reference[i] === null) continue;
+    const error = Math.abs(values[i] - reference[i]);
+    if (error > bestError) {
+      bestError = error;
+      bestIndex = i;
+    }
+  }
+  const tolerance = state.data.tolerance_gapi;
+  const shortWell = well.key === '4700100668' ? '668' : '1200';
+  const methodParam = focusKey === 'candidate_1' ? 'baseline' : 'filtered';
+  const depth = depths[bestIndex];
+  const example = {
+    api: well.key,
+    wellLabel: well.label,
+    tolerance,
+    requested: entries[0].delivered + entries[0].outside + entries[0].missing,
+    entries,
+    disputed: {
+      depth,
+      reference: reference[bestIndex],
+      candidate: values[bestIndex],
+      method: key[focusKey].method,
+      delta: bestError,
+      status: bestError <= tolerance ? 'within tolerance' : 'outside tolerance',
+    },
+    auditUrl:
+      `https://inkwell.persidian.com/audit/?well=${shortWell}` +
+      `&depth=${depth}&method=${methodParam}`,
+  };
+  return example;
+}
+
+function supplierRequestText(example) {
+  const grid = example.entries.find(entry => entry.method.startsWith('Grid filtered')) || example.entries[1];
+  const baseline = example.entries.find(entry => entry.method.startsWith('Scan baseline')) || example.entries[0];
+  const d = example.disputed;
+  return [
+    'Supplier return request (public example)',
+    `Well API ${example.api} · ${example.wellLabel.replace(/^API \d+ · /, '')}`,
+    `Please supply the ${grid.missing} missing requested readings and investigate ` +
+      `${Number(d.depth).toFixed(2)} ft: reference ${Number(d.reference).toFixed(2)} GAPI, ` +
+      `${d.method} candidate ${Number(d.candidate).toFixed(2)} GAPI ` +
+      `(${d.status}; Δ ${Number(d.delta).toFixed(2)} GAPI).`,
+    `The Grid filtered candidate delivered ${grid.delivered.toLocaleString('en-US')} readings within tolerance but still left ${grid.missing} depths missing; ` +
+      `the Scan baseline delivered ${baseline.delivered.toLocaleString('en-US')} within tolerance.`,
+    'Demo methods built by Inkwell; public WVGES example, not a commercial vendor ranking.',
+    `Inspect: ${example.auditUrl}`,
+  ].join('\n');
+}
+
+function takeawayText(record, entries, requested, choiceCorrect, betterLabel, frozenFlag) {
+  const chosen = record.choice === 'A' || record.choice === 'B' ? entries[record.choice] : null;
+  const better = entries[betterLabel];
+  const otherLabel = betterLabel === 'A' ? 'B' : 'A';
+  const other = entries[otherLabel];
+  let choiceText;
+  if (!chosen) {
+    choiceText =
+      `You chose uncertain. Neither file is safe to accept on coverage alone: ` +
+      `File ${betterLabel} (${better.method}) delivered ${better.delivered.toLocaleString('en-US')} within tolerance but left ${better.missing} missing; ` +
+      `File ${otherLabel} (${other.method}) delivered ${other.delivered.toLocaleString('en-US')}.`;
+  } else if (choiceCorrect) {
+    choiceText =
+      `You chose File ${record.choice} (${chosen.method}), which returned the most readings within tolerance: ` +
+      `${chosen.delivered.toLocaleString('en-US')} of ${requested.toLocaleString('en-US')}. ` +
+      `It still left ${chosen.missing} requested depths missing.`;
+  } else {
+    choiceText =
+      `You chose File ${record.choice} (${chosen.method}). It returned more readings overall, but only ` +
+      `${chosen.delivered.toLocaleString('en-US')} of ${requested.toLocaleString('en-US')} were within tolerance. ` +
+      `File ${betterLabel} (${better.method}) delivered ${better.delivered.toLocaleString('en-US')} within tolerance, though it left ${better.missing} missing.`;
+  }
+  let flagText;
+  if (!frozenFlag) {
+    flagText =
+      'You abstained without flagging a reading. In a real review, flagging one missing or outside-tolerance depth gives the supplier something concrete to check.';
+  } else if (frozenFlag.status === 'missing') {
+    flagText =
+      `You flagged ${frozenFlag.depth_ft.toFixed(2)} ft, where the candidate has no reading — ` +
+      `one of the ${chosen ? chosen.missing : 'missing'} missing depths in that file.`;
+  } else {
+    const delta = Math.abs(frozenFlag.candidate_gapi - frozenFlag.reference_gapi);
+    if (frozenFlag.status === 'outside tolerance') {
+      flagText =
+        `You flagged ${frozenFlag.depth_ft.toFixed(2)} ft, where the candidate differs from the reference by ` +
+        `${delta.toFixed(2)} GAPI (outside the ±${Number(state.data.tolerance_gapi).toFixed(1)} GAPI example tolerance).`;
+    } else {
+      flagText =
+        `You flagged ${frozenFlag.depth_ft.toFixed(2)} ft, but that reading is within the example tolerance ` +
+        `(Δ ${delta.toFixed(2)} GAPI). It would not need returning; a missing reading or one outside tolerance is a stronger example.`;
+    }
+  }
+  return { choiceText, flagText };
+}
+
 async function submitReview(ev) {
   ev.preventDefault();
   if (state.submitting) return;
@@ -654,6 +773,7 @@ async function submitReview(ev) {
     prior_exposure: frozen.priorExposure,
     evidence_sufficiency: frozen.sufficiency,
     evidence_missing: frozen.evidenceMissing,
+    coverage_judgment: '',
   };
   state.flagStatus = frozen.flag ? frozen.flag.status : 'abstained';
   record.baseReason = frozen.reason;
@@ -725,6 +845,13 @@ async function submitReview(ev) {
   add('Prior exposure', record.prior_exposure);
   add('Assistance', record.assistance);
   summary.appendChild(table);
+  const requested = entries.A.samples;
+  const takeaway = takeawayText(record, entries, requested, choiceCorrect, betterLabel, frozen.flag);
+  $('#takeaway-choice').textContent = takeaway.choiceText;
+  $('#takeaway-flag').textContent = takeaway.flagText;
+  state.publicExample = buildPublicExample();
+  $('#takeaway-audit').href = state.publicExample.auditUrl;
+  $('#note-status').textContent = '';
   $('#result-note').textContent =
     'Your response has not been sent yet. It stays in this browser until you confirm send; ' +
     'you can also download or copy the CSV. File identities are revealed above only after you finish.';
@@ -775,6 +902,7 @@ function buildPayload(quotePermission) {
     evidence_missing: record.evidence_missing,
     assistance: record.assistance,
     explanation: record.reason,
+    coverage_judgment: record.coverage_judgment || null,
     quote_permission: Boolean(quotePermission),
     elapsed_seconds: record.elapsed_seconds,
   };
@@ -809,6 +937,7 @@ function renderSendPreview() {
     ['Evidence sufficiency', payload.evidence_sufficiency],
     ['Evidence or context missing', payload.evidence_missing || '(none)'],
     ['Prior exposure', payload.prior_exposure],
+    ['Coverage judgment after review', payload.coverage_judgment || '(not answered)'],
     ['Explanation', payload.explanation || '(none)'],
     ['Elapsed / completed', `${payload.elapsed_seconds} s · ${payload.completed ? 'within 5 min' : 'over 5 min'}`],
     ['Assistance', payload.assistance],
@@ -919,6 +1048,41 @@ function wire() {
     const feedback = $('#result-feedback').value.trim();
     state.record.reason = [state.record.baseReason || '', feedback].filter(Boolean).join('\n\n');
     state.csv = buildCsv(state.record);
+  });
+  $('#coverage-judgment').addEventListener('change', ev => {
+    if (!state.record) return;
+    state.record.coverage_judgment = ev.target.value;
+    state.csv = buildCsv(state.record);
+  });
+  $('#copy-supplier-request').addEventListener('click', async () => {
+    if (!state.publicExample) return;
+    const status = $('#note-status');
+    try {
+      await navigator.clipboard.writeText(supplierRequestText(state.publicExample));
+      status.textContent = 'Public-example supplier request copied.';
+    } catch {
+      status.textContent = 'Clipboard unavailable; you can select the text from the public note.';
+    }
+  });
+  $('#download-note').addEventListener('click', async () => {
+    if (!state.publicExample || !window.InkwellReviewNote) return;
+    const status = $('#note-status');
+    try {
+      await window.InkwellReviewNote.download(state.publicExample);
+      status.textContent = 'Public evidence note downloaded (no personal response included).';
+    } catch (err) {
+      status.textContent = `Could not download note: ${err.message || err}`;
+    }
+  });
+  $('#copy-note').addEventListener('click', async () => {
+    if (!state.publicExample || !window.InkwellReviewNote) return;
+    const status = $('#note-status');
+    try {
+      await navigator.clipboard.writeText(window.InkwellReviewNote.text(state.publicExample));
+      status.textContent = 'Public evidence note copied (no personal response included).';
+    } catch {
+      status.textContent = 'Clipboard unavailable; use Download public evidence note instead.';
+    }
   });
   $('#depth-slider').addEventListener('input', ev => setCursor(Number(ev.target.value)));
   $('#prev-depth').addEventListener('click', () => setCursor(state.cursor - 1));

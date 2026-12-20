@@ -27,9 +27,14 @@ A self-directed version runs at <https://inkwell.persidian.com/review/>:
   evidence would be sufficient to request a correction from a supplier, with a
   free-text field for missing context.
 - The result view scores the choice and flagged discrepancy, shows the actual
-  missing count for the chosen file, and offers CSV download/copy. The missing
-  count is marked as **derived** from the reference, not a reviewer-supplied
-  answer. Decision time, flag, answers and assistance selection are captured at submission before asynchronous work, and overlapping submissions are blocked.
+  missing count for the chosen file, explains what the public example shows, and
+  offers a public evidence note (download/copy, no personal response data) plus a
+  public-example supplier request. It also asks an optional post-result question:
+  whether the reviewer would treat high coverage alone as sufficient evidence.
+  The missing count is marked as **derived** from the reference, not a
+  reviewer-supplied answer. Decision time, flag, answers and assistance selection
+  are captured at submission before asynchronous work, and overlapping submissions
+  are blocked.
   Hosted records use `record_type=hosted-walkthrough`; `completed` is true only
   when elapsed time is within the five-minute protocol limit.
 - **Optional anonymous feedback:** a preview dialog is generated from the exact
@@ -50,7 +55,7 @@ matched-task, condition-controlled protocol below. The hosted CSV keeps the
 core protocol fields and adds hosted-only fields:
 
 ```csv
-submission_id,attempt_id,reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing
+submission_id,attempt_id,reviewer_id,role,order,well,condition,elapsed_seconds,completed,choice,missing_count,missing_count_derived,depth_ft,reference_gapi,candidate_gapi,assistance,reason,record_type,prior_exposure,evidence_sufficiency,evidence_missing,coverage_judgment
 ```
 
 ## Give the reviewer this task

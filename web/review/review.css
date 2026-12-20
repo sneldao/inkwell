@@ -295,3 +295,9 @@ fieldset label { margin-right: 1rem; }
   .depth-controls label, .depth-controls .depth-end { order: 1; }
   .depth-controls #prev-depth, .depth-controls #next-depth { order: 3; flex: 1; }
 }
+
+.result-takeaway .message { margin: 0.3rem 0 0.7rem; font-family: var(--serif); font-size: 1.02rem; }
+.result-takeaway p { margin: 0.5rem 0; }
+.takeaway-list { margin: 0.7rem 0; padding-left: 1.2rem; }
+.takeaway-list li { margin: 0.35rem 0; }
+.result-actions a.secondary { text-decoration: none; }

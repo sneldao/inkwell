@@ -84,6 +84,7 @@ function payload(overrides = {}) {
     explanation: 'test',
     quote_permission: false,
     elapsed_seconds: 42,
+    coverage_judgment: 'no',
     ...overrides,
   };
 }
@@ -112,6 +113,7 @@ test('valid submission stores fields and is idempotent by submission_id', async 
   assert.equal(row.completed, 1);
   assert.equal(row.quote_permission, 0);
   assert.equal(row.attempt_id, 'attempt-test-1');
+  assert.equal(row.coverage_judgment, 'no');
 
   const retry = await post(payload(), database);
   assert.equal(retry.status, 200);
@@ -197,6 +199,7 @@ test('missing evidence sufficiency and prior exposure are stored as null, not de
   assert.equal(row.evidence_sufficiency, null);
   assert.equal(row.prior_exposure, null);
   assert.equal(row.attempt_id, 'attempt-test-1');
+  assert.equal(row.coverage_judgment, 'no');
 });
 
 test('per-reviewer rate limit applies', async () => {

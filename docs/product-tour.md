@@ -33,6 +33,7 @@ Open <https://inkwell.persidian.com/review/>. The hosted study implements the [r
 - One-click discrepancy flagging; changing the file decision clears the flag so evidence cannot be attributed to the wrong file.
 - An honest abstention path, required evidence-sufficiency and prior-exposure questions, a comparison summary, and optional context collapsed by default.
 - Mobile sticky Flag/Finish actions and larger tap targets.
+- The result screen explains what the public example shows, offers a downloadable/copyable public evidence note and supplier request (no personal response data), and asks an optional post-result coverage-judgment question.
 - Optional anonymous feedback previewed from the exact payload before sending. No name or email is collected; quotation permission is explicit; submissions are idempotent, rate-limited and retained in Cloudflare D1 for up to 180 days.
 
 No answer or headline is shown before the review begins.

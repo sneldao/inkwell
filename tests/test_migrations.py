@@ -63,6 +63,9 @@ def test_migrations_preserve_rows_and_match_fresh_schema_contract() -> None:
         (ROOT / "deploy" / "migrations" / "001_submission_id.sql").read_text()
     )
     db.executescript((ROOT / "deploy" / "migrations" / "002_attempt_id.sql").read_text())
+    db.executescript(
+        (ROOT / "deploy" / "migrations" / "003_coverage_judgment.sql").read_text()
+    )
     rows = db.execute(
         "SELECT id, submission_id, attempt_id FROM review_responses ORDER BY id"
     ).fetchall()
@@ -70,6 +73,7 @@ def test_migrations_preserve_rows_and_match_fresh_schema_contract() -> None:
     columns = {row[0]: row for row in _table_info(db)}
     assert "submission_id" in columns and "dedupe_key" not in columns
     assert "attempt_id" in columns
+    assert "coverage_judgment" in columns
     assert columns["submission_id"][2] == 1  # NOT NULL parity with fresh schema
     fresh = sqlite3.connect(":memory:")
     fresh.executescript((ROOT / "deploy" / "schema.sql").read_text())
@@ -96,4 +100,5 @@ def test_fresh_schema_uses_submission_id_and_attempt_id() -> None:
     columns = [row[1] for row in db.execute("PRAGMA table_info(review_responses)")]
     assert "submission_id" in columns
     assert "attempt_id" in columns
+    assert "coverage_judgment" in columns
     assert "dedupe_key" not in columns

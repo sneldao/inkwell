@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS review_responses (
   explanation TEXT,
   quote_permission INTEGER NOT NULL DEFAULT 0,
   submission_id TEXT NOT NULL,
-  attempt_id TEXT
+  attempt_id TEXT,
+  coverage_judgment TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_review_responses_submission

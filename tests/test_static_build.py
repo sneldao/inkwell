@@ -57,6 +57,7 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     assert "demo-banner" in audit
     assert "Hosted Audit Lab" in audit
     assert (out / "static" / "receipt.js").is_file()
+    assert (out / "review" / "evidence-note.js").is_file()
     review_html = (out / "review" / "index.html").read_text(encoding="utf-8")
     assert review_html.count("Select an answer…") >= 2
     assert "prior-exposure" in review_html

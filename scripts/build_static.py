@@ -464,7 +464,7 @@ def build(out: Path) -> dict:
     # Independent reviewer study at /review/
     review_out = out / "review"
     review_out.mkdir()
-    for name in ("index.html", "review.js", "review.css"):
+    for name in ("index.html", "review.js", "review.css", "evidence-note.js"):
         shutil.copy2(REVIEW_SOURCE / name, review_out / name)
     review_wells = []
     answer_wells = {}
