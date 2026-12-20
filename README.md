@@ -87,6 +87,10 @@ Start with the [documentation index](docs/README.md).
 - The public evidence covers three visually checked gamma-ray windows on two wells; it cannot establish archive-wide generalization.
 - Inkwell does not claim commercial digitizer rankings, labor savings or production LAS export. The tracer is a demo subject, not the product.
 
+## Companion tooling — format conformance
+
+Inkwell audits digitization fidelity against the scan; it does not validate whether a delivered LAS file conforms to the LAS 2.0 format itself. That adjacent layer is [DepthProof](https://github.com/udirobert/depthproof) ([live evidence](https://udirobert.github.io/depthproof/)), a strict zero-dependency LAS validator and semantic diff tool. The failure modes are orthogonal: a file can be faithfully traced yet malformed on delivery, or fully conforming yet wrongly traced. A defensible intake pipeline needs both — scan-linked fidelity evidence from Inkwell, format evidence from DepthProof.
+
 ## Data and attribution
 
 The scans and reference logs are small public samples courtesy of the **West Virginia Geological and Economic Survey**, reproduced with acknowledgement. See the [WVGES data manifest](data/wvges/README.md). ROGII competition data is not used.
