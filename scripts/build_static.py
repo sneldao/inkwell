@@ -376,7 +376,14 @@ def build(out: Path) -> dict:
     # Static application assets
     static_out = out / "static"
     static_out.mkdir()
-    for name in ("app.js", "style.css", "static-demo.js", "receipt.js", "beforeafter.js"):
+    for name in (
+        "app.js",
+        "style.css",
+        "static-demo.js",
+        "receipt.js",
+        "beforeafter.js",
+        "persidian.css",
+    ):
         shutil.copy2(WEB / name, static_out / name)
     for path in sorted(WEB.glob("*.las")):
         shutil.copy2(path, static_out / path.name)
@@ -568,6 +575,29 @@ def build(out: Path) -> dict:
         },
     )
     write_json(review_out / "answer.json", {"wells": answer_wells})
+
+    # Shared Persidian product switcher on every footer (no scripts)
+    links = (WEB / "persidian.html").read_text(encoding="utf-8")
+    pages = [
+        out / "index.html",
+        out / "audit" / "index.html",
+        out / "review" / "index.html",
+        out / "how" / "index.html",
+        *(out / "challenge" / mode / "index.html" for mode in CHALLENGE_MODES),
+    ]
+    for page_path in pages:
+        page = page_path.read_text(encoding="utf-8")
+        if page.count("</footer>") != 1:
+            raise ValueError(f"{page_path} must contain exactly one </footer>")
+        page = page.replace("</footer>", links + "    </footer>", 1)
+        if "</head>" not in page:
+            raise ValueError(f"{page_path} is missing </head>")
+        page = page.replace(
+            "</head>",
+            '    <link rel="stylesheet" href="/static/persidian.css" />\n  </head>',
+            1,
+        )
+        page_path.write_text(page, encoding="utf-8")
     return {
         "tasks": len(tasks_list),
         "audit_reports": len(tasks_list) * (2 + len(CASES)),

@@ -58,6 +58,20 @@ def test_build_writes_challenge_audit_and_review(tmp_path: Path) -> None:
     assert "Hosted Audit Lab" in audit
     assert (out / "static" / "receipt.js").is_file()
     assert (out / "review" / "evidence-note.js").is_file()
+
+    persidian_pages = [
+        out / "index.html",
+        out / "audit" / "index.html",
+        out / "review" / "index.html",
+        out / "how" / "index.html",
+        *(out / "challenge" / mode / "index.html" for mode in ("trace", "coverage", "gap")),
+    ]
+    for page_path in persidian_pages:
+        page = page_path.read_text(encoding="utf-8")
+        assert 'href="https://persidian.com/?product=inkwell#contact"' in page
+        assert 'href="/static/persidian.css"' in page
+        assert "Switch products" in page
+    assert (out / "static" / "persidian.css").is_file()
     review_html = (out / "review" / "index.html").read_text(encoding="utf-8")
     assert review_html.count("Select an answer…") >= 2
     assert "prior-exposure" in review_html

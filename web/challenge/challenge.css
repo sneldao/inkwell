@@ -49,6 +49,9 @@ h2 { font-size: clamp(1.4rem, 3.4vw, 1.9rem); }
   border-left: 4px solid var(--amber); padding-left: 0.55rem;
 }
 .brand span { color: var(--amber); margin: 0 0.15rem; }
+.top .brand a { color: inherit; text-decoration: none; }
+.top .brand a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.top .brand a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 .top nav { display: flex; gap: 0.9rem; font-size: 0.82rem; flex-wrap: wrap; }
 .top nav a { color: var(--paper); text-decoration: none; opacity: 0.8; }
 .top nav a.active, .top nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
